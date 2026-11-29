@@ -1,10 +1,15 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { createPhotoApiPlugin } from "./server/photo-api.mjs";
 
-// 界面是队友的单文件前端拆分出来的 vanilla 模块，不再需要 React 插件。
-export default defineConfig({
-  base: "./",
-  build: {
-    outDir: "dist",
-    sourcemap: false,
-  },
+// 团队模型 Key 只进入 Vite 服务端中间件，不通过客户端环境变量或 define 暴露。
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, ".", "DEEPSEEK_");
+  return {
+    base: "./",
+    plugins: [createPhotoApiPlugin({ apiKey: env.DEEPSEEK_API_KEY })],
+    build: {
+      outDir: "dist",
+      sourcemap: false,
+    },
+  };
 });

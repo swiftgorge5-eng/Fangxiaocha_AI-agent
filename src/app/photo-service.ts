@@ -9,8 +9,7 @@
  * 这里多做三件事：把 dataUrl 还原成裸 base64 交给观察器、按类别翻译成人能读的
  * 风险/可见项、并且**不给分数**（我们的分数规则未校准，宁可不给，也不编一个）。
  */
-import { CoreError } from "../core/errors.ts";
-import { createPhotoObserver } from "../photo/index.ts";
+import type { PhotoObservationResult } from "../core/types.internal.ts";
 
 interface ServicePhoto {
   id: string;
@@ -77,20 +76,39 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
   return { id: photo.id, mimeType: match[1], data: match[2] };
 }
 
-let apiKey = "";
+const API_ERROR_MESSAGES: Record<string, string> = {
+  SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
+  UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
+  UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
+  INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
+  PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
+};
 
-function friendlyError(error: unknown): Error {
-  if (error instanceof CoreError) {
-    if (error.code === "KEY_REQUIRED") return new Error("模型服务商拒绝了这个 Key（无效或权限不足）。");
-    if (error.code === "TIMEOUT") return new Error("模型响应超时，照片已发送但没有拿到结果。");
-    if (error.code === "CANCELLED") return new Error("分析已取消。");
-    if (error.code === "INVALID_PREPARED_PHOTOS") return new Error("没有可分析的照片。");
-    return new Error("模型没有返回可用的结果，请稍后重试。");
+async function responseError(response: Response): Promise<Error> {
+  let code = "";
+  try {
+    const payload = await response.json() as { code?: unknown };
+    if (typeof payload.code === "string") code = payload.code;
+  } catch {
+    // A static host or unavailable local middleware need not return JSON.
   }
-  return error instanceof Error ? error : new Error("分析未完成");
+  const message = API_ERROR_MESSAGES[code];
+  return new Error(typeof message === "string"
+    ? message
+    : "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
 }
 
-function buildReport(photos: ServicePhoto[], result: Awaited<ReturnType<ReturnType<typeof createPhotoObserver>>>) {
+function isObservationResult(value: unknown): value is PhotoObservationResult {
+  if (!value || typeof value !== "object") return false;
+  const observations = (value as { observations?: unknown }).observations;
+  return Array.isArray(observations) && observations.every((row) =>
+    row && typeof row === "object" &&
+    typeof row.photoId === "string" && typeof row.category === "string" &&
+    typeof row.state === "string" && Array.isArray(row.evidence) &&
+    row.evidence.every((item: unknown) => typeof item === "string"));
+}
+
+function buildReport(photos: ServicePhoto[], result: PhotoObservationResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const observations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
@@ -155,37 +173,44 @@ function buildReport(photos: ServicePhoto[], result: Awaited<ReturnType<ReturnTy
 
 export interface HomeSafePhotoService {
   label: string;
-  getKey(): string;
-  setKey(value: string): void;
   run(input: ServiceInput): Promise<ReturnType<typeof buildReport>>;
 }
 
 export function installPhotoService(): HomeSafePhotoService {
-  const observer = createPhotoObserver({ provider: "deepseek", timeoutMs: 120_000 });
   const service: HomeSafePhotoService = {
-    label: "DeepSeek（deepseek-flash，使用你自己的 Key）",
-    getKey: () => apiKey,
-    setKey: (value: string) => {
-      apiKey = value.trim();
-    },
+    label: "DeepSeek（deepseek-flash，由开发者本机配置）",
     async run({ photos, signal }) {
-      if (!apiKey) throw new Error("还没有填入模型 Key。");
       const prepared = photos.map(toPrepared);
       if (prepared.some((photo) => photo === null) || prepared.length === 0) {
         throw new Error("照片读取失败，请重新选择后再试。");
       }
+
+      let response: Response;
       try {
-        const result = await observer({
-          photos: prepared as { id: string; mimeType: string; data: string }[],
-          apiKey,
-          // 契约里的字面量字段；观察器按自己的 provider 配置走。
-          provider: "gemini",
+        response = await fetch("/api/photo-observations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          redirect: "error",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
           signal: signal ?? new AbortController().signal,
+          body: JSON.stringify({ photos: prepared }),
         });
-        return buildReport(photos, result);
       } catch (error) {
-        throw friendlyError(error);
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        throw new Error("本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
       }
+      if (!response.ok) throw await responseError(response);
+
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("模型没有返回可用的结果，请稍后重试。");
+      }
+      if (!isObservationResult(result)) throw new Error("模型没有返回可用的结果，请稍后重试。");
+      return buildReport(photos, result);
     },
   };
   const scope = window as unknown as { HomeSafePhotoService?: HomeSafePhotoService };

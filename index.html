@@ -32,14 +32,12 @@
 <div class="app" id="app"><header class="top" id="header"></header><main class="page" id="main" tabindex="-1"></main><nav class="nav" id="nav" aria-label="主要功能"></nav></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-action" type="button" hidden>撤销</button></div>
 <dialog class="dialog" id="home-notices" aria-labelledby="home-notice-title"><div class="row between"><h2 id="home-notice-title">消息通知</h2><button class="icon-button" type="button" data-close aria-label="关闭通知"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><p>暂无新消息</p></dialog>
-<dialog class="dialog" id="help"><div class="row between"><h2>关于这个版本</h2><button class="icon-button" data-close aria-label="关闭说明"><svg><use href="#i-close"/></svg></button></div><p>这是一个可独立打开的手机端前端，支持照片预览、上海小区资料查询和本机报告记录。</p><p>小区查询使用内置知识库 v8，共 1057 条具名历史记录，整理于 2026 年 11 月 7 日。搜索按名称与别名匹配，资料描述原文当时的情况。</p><p>照片分析由页面直连 DeepSeek 完成，需要填入你自己的 Key；Key 只在本次打开期间保留在内存。固定客厅示例用于体验报告结构，示例结论会明确标记。你选择的照片只用于本机预览，点击开始分析前不会离开浏览器。</p><p>「使用当前位置」和「在地图上选点」使用高德地图；定位只用于确认小区，不参与风险判断。</p><p>报告保存在当前浏览器的本机存储。清理站点数据、隐私模式、换浏览器或更换设备，可能使记录无法继续使用。示例报告保留示例图，小区报告保留生成时的资料。</p><button class="btn gap" data-close>知道了</button></dialog>
+<dialog class="dialog" id="help"><div class="row between"><h2>关于这个版本</h2><button class="icon-button" data-close aria-label="关闭说明"><svg><use href="#i-close"/></svg></button></div><p>这是一个可独立打开的手机端前端，支持照片预览、上海小区资料查询和本机报告记录。</p><p>小区查询使用内置知识库 v8，共 1057 条具名历史记录，整理于 2026 年 11 月 7 日。搜索按名称与别名匹配，资料描述原文当时的情况。</p><p>localhost 照片分析由开发者本机配置的 DeepSeek（deepseek-flash）完成，网页使用者无需填写 Key。固定客厅示例用于体验报告结构，示例结论会明确标记。你选择的照片只用于本机预览，点击「确认并开始」前不会发送给模型服务。</p><p>「使用当前位置」和「在地图上选点」使用高德地图；定位只用于确认小区，不参与风险判断。</p><p>报告保存在当前浏览器的本机存储。清理站点数据、隐私模式、换浏览器或更换设备，可能使记录无法继续使用。示例报告保留示例图，小区报告保留生成时的资料。</p><button class="btn gap" data-close>知道了</button></dialog>
 <dialog class="dialog viewer" id="viewer"><div class="viewer-head"><span id="viewer-title">照片预览</span><button class="icon-button" data-close aria-label="关闭照片"><svg><use href="#i-close"/></svg></button></div><div class="viewer-viewport"><img id="viewer-image" alt="房屋照片预览"></div><div class="viewer-tools"><button id="zoom-out" aria-label="缩小照片">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="放大照片">＋</button></div></dialog>
 <dialog class="dialog" id="consent">
  <h2>确认开始照片分析</h2>
- <p>开始后，将把已选照片发送至<span id="service-label"></span>进行处理。请先确认照片中需要遮挡的个人信息已处理。</p>
- <label class="key-label" for="model-key">DeepSeek API Key</label>
- <input class="key-input" id="model-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" aria-describedby="key-hint">
- <p class="key-hint" id="key-hint" role="status">Key 只在本次打开页面期间保留在内存，不会写入仓库或浏览器存储。</p>
+ <p>开始后，将把已选照片发送至 <span id="service-label">DeepSeek（deepseek-flash）</span> 进行处理。请先确认照片中需要遮挡的个人信息已处理。</p>
+ <p class="key-hint" role="status">网页使用者无需填写 Key；只有点击「确认并开始」后才会发送照片。</p>
  <button class="btn gap" data-action="confirm-analyze">确认并开始</button>
  <button class="btn secondary gap" data-close>返回检查照片</button>
 </dialog>
