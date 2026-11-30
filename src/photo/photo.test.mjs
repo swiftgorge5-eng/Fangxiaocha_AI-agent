@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { buildRequest, extractText, parseJsonObject } from "./providers.ts";
 import { normalizeObservations } from "./validate.ts";
 import { createPhotoObserver } from "./observer.ts";
+import { buildPrompt } from "./prompt.ts";
 import { validatePhotos } from "../core/report-validation.ts";
 import { toSafeError } from "../core/errors.ts";
 
@@ -141,6 +142,62 @@ test("观察器：正常返回并过契约校验", async () => {
   });
   const result = await observer({ photos, apiKey: "sk-demo-key", provider: "gemini", signal: new AbortController().signal });
   assert.equal(validatePhotos(result).observations.length, 8);
+});
+
+test("DeepSeek 实际请求：包含新提示词，单图和多图均保持 photoId 对应", async () => {
+  for (const selectedPhotos of [photos.slice(0, 1), photos]) {
+    const expectedIds = selectedPhotos.map((photo) => photo.id);
+    let content;
+    const observer = createPhotoObserver({
+      fetchImpl: async (url, init) => {
+        assert.equal(url, "https://api.deepseek.com/chat/completions");
+        const body = JSON.parse(init.body);
+        assert.equal(body.model, "deepseek-flash");
+        content = body.messages[0].content;
+        return okResponse({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                observations: expectedIds.map((photoId) => ({
+                  photoId,
+                  category: "daylight_cue",
+                  state: "present",
+                  evidence: [`${photoId} 对应照片左侧窗边有光斑`],
+                })),
+              }),
+            },
+          }],
+        });
+      },
+    });
+    const result = await observer({
+      photos: selectedPhotos,
+      apiKey: "sk-demo-key",
+      provider: "gemini",
+      signal: new AbortController().signal,
+    });
+
+    assert.ok(Array.isArray(content));
+    assert.equal(content[0].text, buildPrompt(selectedPhotos.length));
+    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不得串图"]) {
+      assert.ok(content[0].text.includes(required), `提示词缺少：${required}`);
+    }
+    assert.deepEqual(
+      content.filter((part) => part.type === "text").slice(1).map((part) => part.text),
+      expectedIds.map((photoId) => `下一张照片的 photoId：${photoId}`),
+    );
+
+    const validated = validatePhotos(result);
+    assert.equal(validated.observations.length, expectedIds.length * 4);
+    assert.deepEqual([...new Set(validated.observations.map((row) => row.photoId))].sort(), [...expectedIds].sort());
+    for (const photoId of expectedIds) {
+      const rows = validated.observations.filter((row) => row.photoId === photoId);
+      assert.equal(rows.length, 4);
+      const daylight = rows.find((row) => row.category === "daylight_cue");
+      assert.equal(daylight.state, "present");
+      assert.deepEqual(daylight.evidence, [`${photoId} 对应照片左侧窗边有光斑`]);
+    }
+  }
 });
 
 test("观察器：Key 为空直接拒绝，且不发请求", async () => {
