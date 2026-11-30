@@ -1,5 +1,5 @@
 import { CoreError } from "../src/core/errors.ts";
-import { createPhotoObserver } from "../src/photo/index.ts";
+import { createMultiroomPhotoObserver } from "../src/photo/index.ts";
 
 export const PHOTO_API_PATH = "/api/photo-observations";
 
@@ -92,7 +92,7 @@ function upstreamError(error) {
 
 export function createPhotoApiHandler({ apiKey = "", fetchImpl, timeoutMs = 120_000 } = {}) {
   const configuredKey = typeof apiKey === "string" ? apiKey.trim() : "";
-  const observer = createPhotoObserver({ provider: "deepseek", fetchImpl, timeoutMs });
+  const observer = createMultiroomPhotoObserver({ provider: "deepseek", fetchImpl, timeoutMs });
 
   return async function photoApiHandler(req, res, next) {
     let pathname = "";

@@ -18,7 +18,7 @@ import {
   parseJsonObject,
   type PhotoProvider,
 } from "./providers.ts";
-import { normalizeObservations } from "./validate.ts";
+import { normalizeObservations, normalizePhotoRooms, type MultiroomPhotoResult } from "./validate.ts";
 
 export interface PhotoObserverOptions {
   /** 默认 deepseek；契约里的 provider 字段是固定字面量，这里刻意不读它。 */
@@ -33,20 +33,40 @@ export type PhotoObserver = (input: PhotoInput) => Promise<PhotoObservationResul
 const MAX_RESPONSE_CHARS = 1_000_000;
 
 export function createPhotoObserver(options: PhotoObserverOptions = {}): PhotoObserver {
+  return createObserver(options, false, (parsed, photoIds, secrets) =>
+    normalizeObservations(parsed, photoIds, secrets));
+}
+
+/** 带逐图空间标签的观察器入口；本机照片分析页走这里。 */
+export function createMultiroomPhotoObserver(
+  options: PhotoObserverOptions = {},
+): (input: PhotoInput) => Promise<MultiroomPhotoResult> {
+  return createObserver(options, true, (parsed, photoIds, secrets) => ({
+    ...normalizeObservations(parsed, photoIds, secrets),
+    photoRooms: normalizePhotoRooms(parsed, photoIds),
+  }));
+}
+
+function createObserver<Result>(
+  options: PhotoObserverOptions,
+  multiroom: boolean,
+  normalize: (parsed: unknown, photoIds: readonly string[], secrets: readonly string[]) => Result,
+): (input: PhotoInput) => Promise<Result> {
   const provider: PhotoProvider = options.provider ?? "deepseek";
   if (!isPhotoProvider(provider)) throw new CoreError("INVALID_OPTIONS");
   const timeoutMs = options.timeoutMs ?? 55_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new CoreError("INVALID_OPTIONS");
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
-  return async function observePhotos(input: PhotoInput): Promise<PhotoObservationResult> {
+  return async function observePhotos(input: PhotoInput): Promise<Result> {
     throwIfAborted(input.signal);
     const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
     if (!apiKey) throw new CoreError("KEY_REQUIRED");
     const photos = Array.isArray(input.photos) ? input.photos : [];
     if (photos.length === 0) throw new CoreError("INVALID_PREPARED_PHOTOS");
 
-    const prompt = buildPrompt(photos.length);
+    const photoIds = photos.map((photo) => photo.id);
+    const prompt = buildPrompt(photoIds.length, multiroom);
     const request = buildRequest(provider, photos, prompt, apiKey);
 
     const controller = new AbortController();
@@ -84,8 +104,7 @@ export function createPhotoObserver(options: PhotoObserverOptions = {}): PhotoOb
       const parsed = parseJsonObject(output);
       if (parsed === null) throw new CoreError("UNKNOWN_ERROR");
 
-      const photoIds = photos.map((photo) => photo.id);
-      return normalizeObservations(parsed, photoIds, [apiKey]);
+      return normalize(parsed, photoIds, [apiKey]);
     } catch (error) {
       if (error instanceof CoreError) throw error;
       if (input.signal.aborted) throw new CoreError("CANCELLED");

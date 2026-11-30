@@ -18,6 +18,7 @@ function upstreamPayload(content) {
             state: "present",
             evidence: ["窗台下缘有浅褐色水渍"],
           }],
+          photoRooms: [{ photoId: "p1", room: "living_room" }],
         }),
       },
     }],
@@ -76,6 +77,7 @@ test("成功：服务端团队 Key 与图片仅发往 DeepSeek，返回归一化
     assert.equal(result.schema_version, 1);
     assert.equal(result.observations.length, 4);
     assert.equal(result.observations.find((row) => row.category === "moisture_trace").state, "present");
+    assert.deepEqual(result.photoRooms, [{ photoId: "p1", room: "living_room" }]);
   });
   assert.equal(upstreamCalls, 1);
 });

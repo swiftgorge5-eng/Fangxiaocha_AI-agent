@@ -7,7 +7,7 @@
  *   2. 清洗文本（去控制字符/尖括号、限长、去重）
  *   3. 命中敏感词的原因直接丢弃，若全被丢弃则把该类别降级为 unknown
  */
-import { OBSERVATION_CATEGORIES, type ObservationCategory } from "./prompt.ts";
+import { OBSERVATION_CATEGORIES, PHOTO_ROOMS, type ObservationCategory, type PhotoRoom, type Room } from "./prompt.ts";
 import type { PhotoObservation, PhotoObservationResult } from "../core/types.internal.ts";
 
 const STATES = ["present", "absent", "unknown"] as const;
@@ -49,6 +49,36 @@ const isCategory = (value: unknown): value is ObservationCategory =>
   typeof value === "string" && (OBSERVATION_CATEGORIES as readonly string[]).includes(value);
 const isState = (value: unknown): value is State =>
   typeof value === "string" && (STATES as readonly string[]).includes(value);
+const isRoom = (value: unknown): value is Room =>
+  typeof value === "string" && (PHOTO_ROOMS as readonly string[]).includes(value);
+
+/**
+ * 把模型返回的 photoRooms 归一化为「按提交顺序、每张一条」的空间标签。
+ * 只取本次提交的 photoId；冲突标签、非法 room 都降级为 unknown。
+ */
+export function normalizePhotoRooms(
+  parsed: unknown,
+  photoIds: readonly string[],
+): PhotoRoom[] {
+  const root = asRecord(parsed);
+  const allowed = new Set(photoIds);
+  const roomsById = new Map<string, Room>();
+  for (const row of Array.isArray(root?.photoRooms) ? root.photoRooms : []) {
+    const record = asRecord(row);
+    if (!record || typeof record.photoId !== "string" || !allowed.has(record.photoId) || !isRoom(record.room)) continue;
+    const previous = roomsById.get(record.photoId);
+    // 同一 photoId 出现冲突标签时视为无法判断。
+    roomsById.set(record.photoId, previous === undefined || previous === record.room ? record.room : "unknown");
+  }
+  return [...allowed].map((photoId): PhotoRoom => ({
+    photoId,
+    room: roomsById.get(photoId) ?? "unknown",
+  }));
+}
+
+export interface MultiroomPhotoResult extends PhotoObservationResult {
+  photoRooms: PhotoRoom[];
+}
 
 /**
  * @param parsed  model output, already JSON.parsed

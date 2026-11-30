@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRequest, extractText, parseJsonObject } from "./providers.ts";
 import { normalizeObservations } from "./validate.ts";
-import { createPhotoObserver } from "./observer.ts";
+import { createMultiroomPhotoObserver, createPhotoObserver } from "./observer.ts";
 import { buildPrompt } from "./prompt.ts";
 import { validatePhotos } from "../core/report-validation.ts";
 import { toSafeError } from "../core/errors.ts";
@@ -267,4 +267,80 @@ test("观察器：不把 Key 或图片写进错误信息", async () => {
     assert.ok(!safe.message.includes("sk-demo-key"));
     assert.ok(!safe.message.includes("AAAA"));
   }
+});
+
+test("提示词：多图模式包含 photoRooms 与枚举，单图模式保持不含空间标签", () => {
+  assert.match(buildPrompt(2, true), /photoRooms/u);
+  assert.match(buildPrompt(2, true), /room 只能取 /u);
+  assert.notEqual(buildPrompt(1, true), buildPrompt(1));
+  assert.doesNotMatch(buildPrompt(2), /photoRooms/u);
+});
+
+function runMultiroom(payload, submittedPhotos = photos) {
+  const observer = createMultiroomPhotoObserver({
+    fetchImpl: async (_url, init) => {
+      const parts = JSON.parse(init.body).messages[0].content;
+      assert.match(parts[0].text, /photoRooms/u);
+      assert.deepEqual(
+        parts.slice(1).filter((part) => part.type === "text").map((part) => part.text),
+        submittedPhotos.map(({ id }) => `下一张照片的 photoId：${id}`),
+      );
+      return okResponse({ choices: [{ message: { content: JSON.stringify(payload) } }] });
+    },
+  });
+  return observer({
+    photos: submittedPhotos,
+    apiKey: "sk-demo-key",
+    provider: "gemini",
+    signal: new AbortController().signal,
+  });
+}
+
+// validatePhotos 用白名单校验根字段，会拒绝额外的 photoRooms；这里只校验 observations 切片。
+const validateObservations = (result) => validatePhotos({ schema_version: result.schema_version, observations: result.observations });
+
+test("多图观察器：单张识别为客厅时返回对应 photoRooms", async () => {
+  const [one] = photos;
+  const result = await runMultiroom(
+    { photoRooms: [{ photoId: one.id, room: "living_room" }] },
+    [one],
+  );
+  assert.deepEqual(result.photoRooms, [{ photoId: one.id, room: "living_room" }]);
+  assert.equal(validateObservations(result).observations.length, 4);
+});
+
+test("多图观察器：标签逆序返回时按提交 photoId 关联并保持提交顺序", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p2", room: "kitchen" },
+      { photoId: "p1", room: "living_room" },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "living_room" },
+    { photoId: "p2", room: "kitchen" },
+  ]);
+});
+
+test("多图观察器：非法、缺失、unknown 与冲突标签都归一为 unknown", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "invalid_room" },
+      { photoId: "ghost", room: "bedroom" },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
+});
+
+test("多图观察器：模型未返回 photoRooms 时每张补 unknown", async () => {
+  const result = await runMultiroom({});
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
 });

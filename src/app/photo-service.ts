@@ -10,6 +10,12 @@
  * 风险/可见项、并且**不给分数**（我们的分数规则未校准，宁可不给，也不编一个）。
  */
 import type { PhotoObservationResult } from "../core/types.internal.ts";
+import type { PhotoRoom } from "../photo/prompt.ts";
+import { resolvePhotoRooms } from "./photo-rooms.ts";
+
+interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
+  photoRooms?: PhotoRoom[];
+}
 
 interface ServicePhoto {
   id: string;
@@ -98,7 +104,7 @@ async function responseError(response: Response): Promise<Error> {
     : "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
 }
 
-function isObservationResult(value: unknown): value is PhotoObservationResult {
+function isObservationResult(value: unknown): value is PhotoObservationWithRoomsResult {
   if (!value || typeof value !== "object") return false;
   const observations = (value as { observations?: unknown }).observations;
   return Array.isArray(observations) && observations.every((row) =>
@@ -108,7 +114,7 @@ function isObservationResult(value: unknown): value is PhotoObservationResult {
     row.evidence.every((item: unknown) => typeof item === "string"));
 }
 
-function buildReport(photos: ServicePhoto[], result: PhotoObservationResult) {
+function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const observations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
@@ -168,17 +174,20 @@ function buildReport(photos: ServicePhoto[], result: PhotoObservationResult) {
     summary,
     // 我们的规则分数未经数据校准，界面上的“风险指数”宁可不给。
     overallScore: null as number | null,
+    photoRooms: result.photoRooms ?? [],
   };
 }
 
 export interface HomeSafePhotoService {
   label: string;
   run(input: ServiceInput): Promise<ReturnType<typeof buildReport>>;
+  resolveRooms: typeof resolvePhotoRooms;
 }
 
 export function installPhotoService(): HomeSafePhotoService {
   const service: HomeSafePhotoService = {
     label: "DeepSeek（deepseek-flash，由开发者本机配置）",
+    resolveRooms: resolvePhotoRooms,
     async run({ photos, signal }) {
       const prepared = photos.map(toPrepared);
       if (prepared.some((photo) => photo === null) || prepared.length === 0) {
