@@ -179,7 +179,7 @@ test("DeepSeek 实际请求：包含新提示词，单图和多图均保持 phot
 
     assert.ok(Array.isArray(content));
     assert.equal(content[0].text, buildPrompt(selectedPhotos.length));
-    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不得串图"]) {
+    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不写现场检查动作", "不得串图"]) {
       assert.ok(content[0].text.includes(required), `提示词缺少：${required}`);
     }
     assert.deepEqual(

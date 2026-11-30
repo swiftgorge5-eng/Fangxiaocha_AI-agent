@@ -12,6 +12,7 @@
 import type { PhotoObservationResult } from "../core/types.internal.ts";
 import type { PhotoRoom } from "../photo/prompt.ts";
 import { resolvePhotoRooms } from "./photo-rooms.ts";
+import { verificationObservations } from "./verification.ts";
 
 interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
   photoRooms?: PhotoRoom[];
@@ -31,7 +32,7 @@ interface ServiceInput {
 }
 
 interface ReportObservation {
-  type: "risk" | "pending";
+  type: "risk" | "pending" | "unassessable";
   title: string;
   phenomenon: string;
   limitation: string;
@@ -114,9 +115,10 @@ function isObservationResult(value: unknown): value is PhotoObservationWithRooms
     row.evidence.every((item: unknown) => typeof item === "string"));
 }
 
-function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
+export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const observations: ReportObservation[] = [];
+  const limitations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
 
   for (const row of result.observations) {
@@ -133,8 +135,9 @@ function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsRe
         visible.push({ title: `${where} · ${copy.label}`, text: evidence, photoIndex });
         continue;
       }
+      // present 表示画面中确有可见迹象；原因未知时保留现象与对应核查动作。
       observations.push({
-        type: "risk",
+        type: "pending",
         title: `${where} · ${copy.label}`,
         phenomenon: evidence,
         limitation: copy.limitation,
@@ -153,23 +156,25 @@ function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsRe
       continue;
     }
 
-    // unknown 不是“优势”，也不能算风险：作为待现场核实的一项留给用户。
-    observations.push({
-      type: "pending",
+    // unknown（含自动补齐）只说明画面限制，不计待核实，也不进入现场清单。
+    limitations.push({
+      type: "unassessable",
       title: `${where} · ${copy.label}无法判断`,
       phenomenon: evidence,
       limitation: copy.limitation,
-      advice: copy.advice,
+      advice: "",
       photoIndex,
     });
   }
 
+  const pendingCount = verificationObservations({ observations }).length;
   const summary = photos.length
-    ? `已记录 ${photos.length} 张照片的可见现象，其中 ${observations.length} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
+    ? `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
     : "本次没有可分析的照片。";
 
   return {
     observations,
+    limitations,
     visible,
     summary,
     // 我们的规则分数未经数据校准，界面上的“风险指数”宁可不给。
