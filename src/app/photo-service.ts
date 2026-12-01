@@ -11,11 +11,13 @@
  */
 import type { PhotoObservationResult } from "../core/types.internal.ts";
 import type { PhotoRoom } from "../photo/prompt.ts";
+import type { CrossRoomObservation } from "../photo/validate.ts";
 import { resolvePhotoRooms } from "./photo-rooms.ts";
 import { verificationObservations } from "./verification.ts";
 
 interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
   photoRooms?: PhotoRoom[];
+  crossRoomObservations?: CrossRoomObservation[];
 }
 
 interface ServicePhoto {
@@ -44,6 +46,16 @@ interface ReportVisible {
   title: string;
   text: string;
   photoIndex: number;
+}
+
+interface ReportCrossRoomEvidence {
+  photoIndex: number;
+  phenomenon: string;
+}
+
+interface ReportCrossRoomObservation {
+  evidence: ReportCrossRoomEvidence[];
+  verification: string;
 }
 
 const CATEGORY_COPY = {
@@ -115,6 +127,49 @@ function isObservationResult(value: unknown): value is PhotoObservationWithRooms
     row.evidence.every((item: unknown) => typeof item === "string"));
 }
 
+/**
+ * 把模型给的跨房间对照映射到本报告的照片下标。
+ * 展示层只认「两张不同照片 + 两个不同已知空间」的条目，其余整条丢弃。
+ */
+function buildCrossRoomObservations(
+  photos: ServicePhoto[],
+  indexById: Map<string, number>,
+  result: PhotoObservationWithRoomsResult,
+): ReportCrossRoomObservation[] {
+  const roomById = new Map<string, string>();
+  for (const row of Array.isArray(result.photoRooms) ? result.photoRooms : []) {
+    if (row && typeof row.photoId === "string" && typeof row.room === "string" && row.room !== "unknown") {
+      roomById.set(row.photoId, row.room);
+    }
+  }
+
+  const list: ReportCrossRoomObservation[] = [];
+  for (const row of Array.isArray(result.crossRoomObservations) ? result.crossRoomObservations : []) {
+    if (!row || typeof row !== "object") continue;
+    const verification = typeof row.verification === "string" ? row.verification.trim() : "";
+    if (!verification) continue;
+
+    const evidence: ReportCrossRoomEvidence[] = [];
+    const seen = new Set<number>();
+    const rooms = new Set<string>();
+    for (const entry of Array.isArray(row.evidence) ? row.evidence : []) {
+      if (!entry || typeof entry !== "object" || typeof entry.photoId !== "string") continue;
+      const photoIndex = indexById.get(entry.photoId);
+      if (photoIndex === undefined || seen.has(photoIndex)) continue;
+      const phenomenon = typeof entry.phenomenon === "string" ? entry.phenomenon.trim() : "";
+      if (!phenomenon) continue;
+      const room = roomById.get(entry.photoId) ?? (photos[photoIndex]?.room ?? "").trim();
+      if (!room || room === "unknown" || room === "未分类") continue;
+      seen.add(photoIndex);
+      rooms.add(room);
+      evidence.push({ photoIndex, phenomenon });
+    }
+
+    if (evidence.length >= 2 && rooms.size >= 2) list.push({ evidence, verification });
+  }
+  return list;
+}
+
 export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const observations: ReportObservation[] = [];
@@ -180,6 +235,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
     // 我们的规则分数未经数据校准，界面上的“风险指数”宁可不给。
     overallScore: null as number | null,
     photoRooms: result.photoRooms ?? [],
+    crossRoomObservations: buildCrossRoomObservations(photos, indexById, result),
   };
 }
 

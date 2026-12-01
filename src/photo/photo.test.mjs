@@ -269,11 +269,14 @@ test("观察器：不把 Key 或图片写进错误信息", async () => {
   }
 });
 
-test("提示词：多图模式包含 photoRooms 与枚举，单图模式保持不含空间标签", () => {
+test("提示词：多图模式包含 photoRooms 与跨房间对照，单图模式保持不含跨图字段", () => {
   assert.match(buildPrompt(2, true), /photoRooms/u);
+  assert.match(buildPrompt(2, true), /crossRoomObservations/u);
   assert.match(buildPrompt(2, true), /room 只能取 /u);
+  assert.match(buildPrompt(2, true), /两张本次提交的不同照片/u);
   assert.notEqual(buildPrompt(1, true), buildPrompt(1));
   assert.doesNotMatch(buildPrompt(2), /photoRooms/u);
+  assert.doesNotMatch(buildPrompt(2), /crossRoomObservations/u);
 });
 
 function runMultiroom(payload, submittedPhotos = photos) {
@@ -343,4 +346,86 @@ test("多图观察器：模型未返回 photoRooms 时每张补 unknown", async 
     { photoId: "p1", room: "unknown" },
     { photoId: "p2", room: "unknown" },
   ]);
+});
+
+test("多图观察器：跨房间照片引用逆序返回时，各自现象仍对应正确照片", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p2", room: "kitchen" },
+      { photoId: "p1", room: "living_room" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p2", phenomenon: "厨房门框下沿有掉漆，露出浅色底材" },
+          { photoId: "p1", phenomenon: "客厅门框表面光滑，颜色均匀" },
+        ],
+        verification: "到现场对照两处门框饰面，并询问装修时间。",
+      },
+    ],
+  });
+  assert.equal(result.crossRoomObservations.length, 1);
+  assert.deepEqual(result.crossRoomObservations[0].evidence.map((item) => item.photoId), ["p2", "p1"]);
+  assert.match(result.crossRoomObservations[0].evidence[0].phenomenon, /厨房门框下沿有掉漆/u);
+  assert.match(result.crossRoomObservations[0].evidence[1].phenomenon, /客厅门框表面光滑/u);
+  assert.match(result.crossRoomObservations[0].verification, /现场对照/u);
+});
+
+test("多图观察器：同图重复、无效 photoId 或缺少依据的跨房间对照被丢弃", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p1", phenomenon: "门框下沿有掉漆" },
+        ],
+        verification: "对照同一张照片里的门框。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "ghost", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照门框与窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "",
+      },
+    ],
+  });
+  assert.deepEqual(result.crossRoomObservations, []);
+});
+
+test("多图观察器：两张照片都属于同一已知空间时不算跨房间", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "柜门表面光滑" },
+          { photoId: "p2", phenomenon: "柜门下沿有掉漆" },
+        ],
+        verification: "对照柜门饰面。",
+      },
+    ],
+  });
+  assert.deepEqual(result.crossRoomObservations, []);
 });

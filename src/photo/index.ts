@@ -3,6 +3,7 @@
  */
 export { createPhotoObserver, createMultiroomPhotoObserver } from "./observer.ts";
 export type { PhotoRoom, Room } from "./prompt.ts";
+export type { CrossRoomEvidence, CrossRoomObservation, MultiroomPhotoResult } from "./validate.ts";
 export type { PhotoObserver, PhotoObserverOptions } from "./observer.ts";
 export { PROVIDERS, isPhotoProvider } from "./providers.ts";
 export type { PhotoProvider } from "./providers.ts";

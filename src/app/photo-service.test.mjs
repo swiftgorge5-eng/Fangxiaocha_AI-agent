@@ -67,3 +67,105 @@ test("模型漏类别时自动补齐 unknown 同样计 0；旧报告沿用原 ob
   };
   assert.deepEqual(verificationObservations(oldReport).map((item) => item.title), ["旧风险", "旧待核实", "无类型示例"]);
 });
+
+const twoPhotos = [
+  { id: "p1", name: "客厅照片", room: "客厅" },
+  { id: "p2", name: "厨房照片", room: "厨房" },
+];
+const rowFor = (photoId, category, state, evidence) => ({ photoId, category, state, evidence });
+
+test("跨房间对照：引用逆序也映射到各自照片，且不改变待核实计数", () => {
+  const report = buildReport(twoPhotos, {
+    schema_version: 1,
+    observations: [
+      rowFor("p1", "moisture_trace", "unknown", ["右侧窗帘遮住窗框下沿，窗框下沿不可见"]),
+      rowFor("p2", "moisture_trace", "present", ["水槽下方柜板可见一处浅褐色变色"]),
+    ],
+    photoRooms: [
+      { photoId: "p2", room: "kitchen" },
+      { photoId: "p1", room: "living_room" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p2", phenomenon: "厨房门框下沿有掉漆，露出浅色底材" },
+          { photoId: "p1", phenomenon: "客厅门框表面光滑，颜色均匀" },
+        ],
+        verification: "到现场对照两处门框饰面，并询问装修时间。",
+      },
+    ],
+  });
+
+  assert.equal(report.crossRoomObservations.length, 1);
+  assert.deepEqual(report.crossRoomObservations[0].evidence.map((item) => item.photoIndex), [1, 0]);
+  assert.match(report.crossRoomObservations[0].evidence[0].phenomenon, /厨房门框下沿有掉漆/u);
+  assert.match(report.crossRoomObservations[0].evidence[1].phenomenon, /客厅门框表面光滑/u);
+  assert.match(report.crossRoomObservations[0].verification, /现场对照/u);
+  // 跨房间对照只是对照信息，不进入摘要与清单共用的待核实计数。
+  assert.equal(verificationObservations(report).length, 1);
+});
+
+test("跨房间对照：同图重复、无效 ID、缺少现象或核实动作时整条不展示", () => {
+  const report = buildReport(twoPhotos, {
+    schema_version: 1,
+    observations: [],
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p1", phenomenon: "门框下沿有掉漆" },
+        ],
+        verification: "对照同一张照片里的门框。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "ghost", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照门框与窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "",
+      },
+    ],
+  });
+
+  assert.deepEqual(report.crossRoomObservations, []);
+});
+
+test("跨房间对照：两张照片属于同一已知空间时不生成对比", () => {
+  const report = buildReport(twoPhotos, {
+    schema_version: 1,
+    observations: [],
+    photoRooms: [
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "柜门表面光滑" },
+          { photoId: "p2", phenomenon: "柜门下沿有掉漆" },
+        ],
+        verification: "对照柜门饰面。",
+      },
+    ],
+  });
+
+  assert.deepEqual(report.crossRoomObservations, []);
+});

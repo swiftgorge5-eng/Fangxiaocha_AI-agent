@@ -40,7 +40,10 @@ export function buildPrompt(photoCount: number, multiroom = false): string {
       state: "unknown",
       evidence: ["画面整体偏暗，墙面细节看不清"],
     }],
-    ...(multiroom ? { photoRooms: [{ photoId: "照片的id", room: "unknown" }] } : {}),
+    ...(multiroom ? {
+      photoRooms: [{ photoId: "照片的id", room: "unknown" }],
+      crossRoomObservations: [],
+    } : {}),
   };
   const lines = [
     "你是房屋照片的观察记录员，帮助租客根据房源照片准备看房；读者能看到同一张照片。",
@@ -86,6 +89,14 @@ export function buildPrompt(photoCount: number, multiroom = false): string {
       "photoRooms 按本次提交的 photoId 每张给一条空间标签，只判断画面中的主要空间，不要求与上传时手选的空间一致。",
       `room 只能取 ${PHOTO_ROOMS.join("、")}。空间用途不清楚时用 unknown。`,
       "同一张照片在 photoRooms 里只出现一次；photoId 不在本次提交列表里的不要返回。",
+      "",
+      "crossRoomObservations 只记录有可见依据的跨房间对照，例如两个空间同类部位（门框、窗台、柜体封边）的表面或做工差异。",
+      '每条格式为 {"evidence":[{"photoId":"本次提交的id","phenomenon":"该照片里可见的位置、颜色、纹理与范围"}],"verification":"到现场对照哪里、怎么核实"}。',
+      "每条至少引用两张本次提交的不同照片，且这些照片在 photoRooms 里的空间标签明确且互不相同；同一个 photoId 只能出现一次。",
+      "每张被引用的照片都要分别写它自己的可见现象，不把另一张照片的现象写进来。",
+      "verification 只写现场对照的部位和动作；装修时间、翻新次数和差异原因都留给现场核实，不在照片阶段下结论。",
+      "仅仅房间名称不同、照片亮度或拍摄角度不同，都不构成对照依据；证据不足时返回 crossRoomObservations: []。",
+      "phenomenon 和 verification 同样不出现换行、尖括号、网址、文件路径或任何密钥。",
     );
   }
   return lines.join("\n");

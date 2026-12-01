@@ -76,8 +76,60 @@ export function normalizePhotoRooms(
   }));
 }
 
+export interface CrossRoomEvidence {
+  photoId: string;
+  phenomenon: string;
+}
+
+export interface CrossRoomObservation {
+  evidence: CrossRoomEvidence[];
+  verification: string;
+}
+
 export interface MultiroomPhotoResult extends PhotoObservationResult {
   photoRooms: PhotoRoom[];
+  crossRoomObservations: CrossRoomObservation[];
+}
+
+/**
+ * 跨房间对照只保留有依据的条目：至少两张本次提交的不同照片、各自写明可见现象，
+ * 且这些照片对应两个及以上明确的已知空间。同一张图重复引用或未知空间不计入。
+ */
+export function normalizeCrossRoomObservations(
+  parsed: unknown,
+  photoIds: readonly string[],
+  photoRooms: readonly PhotoRoom[],
+  secrets: readonly string[] = [],
+): CrossRoomObservation[] {
+  const root = asRecord(parsed);
+  const allowed = new Set(photoIds);
+  const roomsById = new Map(photoRooms.map((row) => [row.photoId, row.room]));
+  const list: CrossRoomObservation[] = [];
+
+  for (const row of Array.isArray(root?.crossRoomObservations) ? root.crossRoomObservations : []) {
+    const record = asRecord(row);
+    if (!record || !Array.isArray(record.evidence)) continue;
+    const verification = clean(record.verification, secrets);
+    if (!verification) continue;
+
+    const evidence = new Map<string, CrossRoomEvidence>();
+    const rooms = new Set<Room>();
+    for (const entry of record.evidence) {
+      const item = asRecord(entry);
+      if (!item || typeof item.photoId !== "string" || !allowed.has(item.photoId) || evidence.has(item.photoId)) continue;
+      const phenomenon = clean(item.phenomenon, secrets);
+      if (!phenomenon) continue;
+      evidence.set(item.photoId, { photoId: item.photoId, phenomenon });
+      const room = roomsById.get(item.photoId);
+      if (room && room !== "unknown") rooms.add(room);
+    }
+
+    // 两个不同的已知空间意味着至少两张不同照片，单图自比不成立。
+    if (evidence.size >= 2 && rooms.size >= 2) {
+      list.push({ evidence: [...evidence.values()], verification });
+    }
+  }
+  return list;
 }
 
 /**

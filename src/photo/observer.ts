@@ -18,7 +18,12 @@ import {
   parseJsonObject,
   type PhotoProvider,
 } from "./providers.ts";
-import { normalizeObservations, normalizePhotoRooms, type MultiroomPhotoResult } from "./validate.ts";
+import {
+  normalizeCrossRoomObservations,
+  normalizeObservations,
+  normalizePhotoRooms,
+  type MultiroomPhotoResult,
+} from "./validate.ts";
 
 export interface PhotoObserverOptions {
   /** 默认 deepseek；契约里的 provider 字段是固定字面量，这里刻意不读它。 */
@@ -41,10 +46,14 @@ export function createPhotoObserver(options: PhotoObserverOptions = {}): PhotoOb
 export function createMultiroomPhotoObserver(
   options: PhotoObserverOptions = {},
 ): (input: PhotoInput) => Promise<MultiroomPhotoResult> {
-  return createObserver(options, true, (parsed, photoIds, secrets) => ({
-    ...normalizeObservations(parsed, photoIds, secrets),
-    photoRooms: normalizePhotoRooms(parsed, photoIds),
-  }));
+  return createObserver(options, true, (parsed, photoIds, secrets) => {
+    const photoRooms = normalizePhotoRooms(parsed, photoIds);
+    return {
+      ...normalizeObservations(parsed, photoIds, secrets),
+      photoRooms,
+      crossRoomObservations: normalizeCrossRoomObservations(parsed, photoIds, photoRooms, secrets),
+    };
+  });
 }
 
 function createObserver<Result>(
