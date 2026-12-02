@@ -169,3 +169,39 @@ test("跨房间对照：两张照片属于同一已知空间时不生成对比",
 
   assert.deepEqual(report.crossRoomObservations, []);
 });
+
+test("装修类两条 unknown：计 0 项待核实，如实进入照片限制", () => {
+  const report = buildReport(twoPhotos, {
+    schema_version: 1,
+    observations: [
+      rowFor("p1", "renovation_trace", "unknown", ["门框只拍到上半段，表面看不出是否有补漆"]),
+      rowFor("p2", "renovation_trace", "unknown", ["浴室柜边角被洗手台遮挡，无法判断是否有修补"]),
+    ],
+  });
+
+  assert.equal(verificationObservations(report).length, 0);
+  assert.equal(report.observations.length, 0);
+  assert.equal(report.limitations.length, 2);
+  assert.ok(report.limitations.every((item) => item.type === "unassessable" && item.advice === ""));
+  assert.match(report.summary, /其中 0 项需要到现场核实/u);
+});
+
+test("装修类一条带位置和补漆边界的 present 加一条 unknown：合计 1 项并可指回照片", () => {
+  const report = buildReport(twoPhotos, {
+    schema_version: 1,
+    observations: [
+      rowFor("p1", "renovation_trace", "present", ["右侧门套下沿有一块边界清晰的补漆"]),
+      rowFor("p2", "renovation_trace", "unknown", ["浴室柜边角被洗手台遮挡，无法判断是否有修补"]),
+    ],
+  });
+
+  const pending = verificationObservations(report);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].photoIndex, 0);
+  assert.equal(twoPhotos[pending[0].photoIndex].name, "客厅照片");
+  assert.match(pending[0].title, /客厅/u);
+  assert.match(pending[0].phenomenon, /右侧门套下沿有一块边界清晰的补漆/u);
+  assert.ok(pending[0].advice.length > 0);
+  assert.equal(report.limitations.length, 1);
+  assert.match(report.summary, /其中 1 项需要到现场核实/u);
+});

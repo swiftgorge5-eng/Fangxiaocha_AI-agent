@@ -179,7 +179,12 @@ test("DeepSeek 实际请求：包含新提示词，单图和多图均保持 phot
 
     assert.ok(Array.isArray(content));
     assert.equal(content[0].text, buildPrompt(selectedPhotos.length));
-    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不写现场检查动作", "不得串图"]) {
+    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不写现场检查动作", "不得串图",
+      "哪个位置、看到了什么具体痕迹",
+      "右侧门套下沿有一块边界清晰的补漆",
+      "不得据此推断近期翻新",
+      "照片只覆盖局部、无法判断时用 unknown",
+      "不推断施工时间、翻新次数或原因"]) {
       assert.ok(content[0].text.includes(required), `提示词缺少：${required}`);
     }
     assert.deepEqual(
