@@ -23,11 +23,35 @@ export interface CollectOptions {
   maxWaitMs?: number;
   /** 每采到一个样本回调一次，用于界面显示进度 */
   onProgress?: (samples: PositionSample[]) => void;
+  /** 采到这么准就立刻收工（米），默认 25；传 0 关闭 */
+  earlyStopAccuracyM?: number;
+  /** 精细阶段拿不到或太差时，追加一次粗定位兜底（室内/桌面弱信号） */
+  coarseFallback?: boolean;
+  /** 精细阶段最优精度超过这个值才启用兜底，默认 150 米 */
+  coarseThresholdM?: number;
+  /** 兜底阶段最长等待（毫秒），默认 2000 */
+  coarseWaitMs?: number;
 }
 
 export const MIN_SAMPLES = 1;
 export const DEFAULT_MAX_SAMPLES = 3;
 export const DEFAULT_MAX_WAIT_MS = 3_500;
+/** 采到这么准就不必再等了（米）；室内 GPS 很少能到，所以只是个快路径 */
+export const DEFAULT_EARLY_STOP_ACCURACY_M = 25;
+/** 精细阶段最优精度超过这个值，才值得再试一次粗定位（米） */
+export const DEFAULT_COARSE_THRESHOLD_M = 150;
+export const DEFAULT_COARSE_WAIT_MS = 2_000;
+
+/** 定位质量分级：决定界面给什么建议 */
+export type AccuracyQuality = "good" | "fair" | "poor";
+
+/** 精度 → 质量。null/非法值表示"没有结果"，不是"很差"。 */
+export function classifyQuality(accuracy: number | null): AccuracyQuality | null {
+  if (accuracy === null || !Number.isFinite(accuracy) || accuracy <= 0) return null;
+  if (accuracy <= 30) return "good";
+  if (accuracy <= 100) return "fair";
+  return "poor";
+}
 
 /** 球面距离（米），用于估算样本之间的离散程度。 */
 export function distanceMeters(aLng: number, aLat: number, bLng: number, bLat: number): number {
@@ -95,25 +119,33 @@ export interface CollectResult {
   samples: PositionSample[];
   /** 浏览器返回的错误码：1=拒绝授权，2=拿不到，3=超时 */
   errorCode?: number;
+  /** fine=高精度采样；coarse=粗定位兜底；none=两轮都没拿到 */
+  phase: "fine" | "coarse" | "none";
+  /** 由 bestAccuracy 推出的质量分级；没有样本时为 null */
+  quality: AccuracyQuality | null;
+}
+
+interface RawCollect {
+  samples: PositionSample[];
+  errorCode?: number;
 }
 
 /**
- * 连续采样，直到采满 maxSamples 或超时。
- * 不抛异常：拿不到就返回空数组 + errorCode，由调用方决定怎么提示。
+ * 单轮采样：直到采满 maxSamples、达到 earlyStopAccuracyM 或超时。
+ * 不抛异常：拿不到就返回空数组 + errorCode。
  */
-export function collectPosition(
-  options: CollectOptions = {},
-  signal?: AbortSignal,
-  geolocation?: BrowserGeolocation,
-): Promise<CollectResult> {
-  const source = geolocation ?? (typeof navigator !== "undefined" ? (navigator.geolocation as unknown as BrowserGeolocation) : undefined);
-  if (!source) return Promise.resolve({ samples: [] });
+function collectOnce(
+  options: CollectOptions,
+  signal: AbortSignal | undefined,
+  source: BrowserGeolocation,
+): Promise<RawCollect> {
 
   const maxSamples = options.maxSamples ?? DEFAULT_MAX_SAMPLES;
   const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
+  const earlyStop = options.earlyStopAccuracyM ?? DEFAULT_EARLY_STOP_ACCURACY_M;
   const samples: PositionSample[] = [];
 
-  return new Promise<CollectResult>((resolve) => {
+  return new Promise<RawCollect>((resolve) => {
     let finished = false;
     let watchId: number | null = null;
     let errorCode: number | undefined;
@@ -144,7 +176,9 @@ export function collectPosition(
           const { longitude, latitude, accuracy } = position.coords;
           samples.push({ lng: longitude, lat: latitude, accuracy });
           options.onProgress?.([...samples]);
+          // 已经够准就不必继续等后面两次：省电、省时间，也不给用户"转圈"的观感。
           if (samples.length >= maxSamples) finish();
+          else if (earlyStop > 0 && Number.isFinite(accuracy) && accuracy <= earlyStop) finish();
         },
         (error) => {
           errorCode = error?.code;
@@ -165,5 +199,60 @@ export function collectPosition(
       finish();
     }
   });
+}
+
+/**
+ * 两阶段定位采样。
+ *
+ * 阶段 A（精细）：`enableHighAccuracy: true`，最多 3 个样本 / 3.5 秒；够准就提前收工。
+ * 阶段 B（兜底）：默认关闭。只在 A 拿不到、或 A 的最优精度差于 150 米时触发，
+ *   改用 `enableHighAccuracy: false`（WiFi/基站量级）再试 1 次、最多 2 秒。
+ *
+ * 拒绝授权（错误码 1）不重试：那是永久性拒绝，重试只会再打扰用户一次。
+ */
+export async function collectPosition(
+  options: CollectOptions = {},
+  signal?: AbortSignal,
+  geolocation?: BrowserGeolocation,
+): Promise<CollectResult> {
+  const source = geolocation ?? (typeof navigator !== "undefined" ? (navigator.geolocation as unknown as BrowserGeolocation) : undefined);
+  if (!source) return { samples: [], phase: "none", quality: null };
+
+  const fine = await collectOnce({
+    maxSamples: options.maxSamples,
+    maxWaitMs: options.maxWaitMs,
+    onProgress: options.onProgress,
+    earlyStopAccuracyM: options.earlyStopAccuracyM,
+  }, signal, source);
+
+  let samples = fine.samples;
+  let errorCode = fine.errorCode;
+  let phase: CollectResult["phase"] = samples.length > 0 ? "fine" : "none";
+
+  const threshold = options.coarseThresholdM ?? DEFAULT_COARSE_THRESHOLD_M;
+  const best = bestAccuracy(samples);
+  const tooWeak = samples.length === 0 || (best ?? Number.POSITIVE_INFINITY) > threshold;
+  if (options.coarseFallback === true && tooWeak && errorCode !== 1 && signal?.aborted !== true) {
+    const coarse = await collectOnce({
+      maxSamples: 1,
+      maxWaitMs: options.coarseWaitMs ?? DEFAULT_COARSE_WAIT_MS,
+      // 兜底阶段只要有一个样本就收工，不再按精度提前结束
+      earlyStopAccuracyM: 0,
+    }, signal, source);
+    if (coarse.samples.length > 0) {
+      samples = coarse.samples;
+      errorCode = undefined;
+      phase = "coarse";
+    } else if (errorCode === undefined) {
+      errorCode = coarse.errorCode;
+    }
+  }
+
+  return {
+    samples,
+    errorCode,
+    phase: samples.length > 0 ? phase : "none",
+    quality: classifyQuality(bestAccuracy(samples)),
+  };
 }
 

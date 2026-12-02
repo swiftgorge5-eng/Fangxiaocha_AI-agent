@@ -589,6 +589,36 @@ function paFindings(advantages,risks,checklist=''){
  return advantages.length||risks.length?`<section class="pa-report-section"><h2 class="pa-section-title">优势与风险</h2><div class="pa-findings">${advantages.map(item=>row(item,false)).join('')}${risks.map((item,index)=>row(item,true,index===0?checklist:'')).join('')}</div></section>`:'';
 }
 
+/**
+ * 周边 500 米内关联小区（FR-2.3 的双模态里的「位置通道」）。
+ *
+ * 名称对不上、但位置落在 500 米内的历史记录也会出现在这里——这是小区改名、
+ * 分期不同名时唯一能被召回的通路。所有距离都是直线距离，不是步行距离。
+ */
+function spatialSection(report){
+ const service=window.HomeSafeSpatial;
+ const location=report&&report.location;
+ if(!service||!location||!Number.isFinite(location.lng)||!Number.isFinite(location.lat))return '';
+ const status=service.status?service.status():'ready';
+ if(status==='unavailable')return '';
+ if(status==='loading'){
+  return '<section class="pa-report-section pa-spatial"><h2 class="pa-section-title">周边 500 米内关联小区</h2><p class="pa-spatial-note" role="status">正在匹配本地历史资料库…</p></section>';
+ }
+ const matches=service.nearby({lng:location.lng,lat:location.lat,radiusM:500,limit:5})||[];
+ const label=escapeHtml(location.label||report.communityLabel||'当前选点');
+ if(!matches.length){
+  return `<section class="pa-report-section pa-spatial"><h2 class="pa-section-title">周边 500 米内关联小区</h2><p class="pa-spatial-note">以「${label}」为中心 500 米内没有匹配到历史记录。未匹配不等于没有风险。</p></section>`;
+ }
+ const kindText={entity:'小区本体',member:'联合项目成员点',address:'地址点位'};
+ const rows=matches.map(match=>`<li><strong>${escapeHtml(match.communityName)}</strong><span class="pa-spatial-meta">${escapeHtml(match.district)} · 距选点 ${service.format(match.distanceMeters)}（直线）· ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'仅名称匹配'}</span></li>`).join('');
+ return `<section class="pa-report-section pa-spatial">
+  <h2 class="pa-section-title">周边 500 米内关联小区 <span class="pa-hint">${matches.length} 条</span></h2>
+  <p class="pa-spatial-note">以「${label}」为中心按距离召回：名称对不上、但位置相符的记录也会出现在这里。</p>
+  <ul class="pa-spatial-list">${rows}</ul>
+  <p class="pa-spatial-note">历史资料不代表当前状态；直线距离不是步行距离。</p>
+ </section>`;
+}
+
 function photoLocationCard(report){
  const location=report.location;
  const label=report.communityLabel||(location&&location.label)||'';
@@ -621,6 +651,7 @@ function paOverview(report,model){
   ${model.score==null?'':paBar(model.score,'pa-total-bar')}
  </section>
  ${photoLocationCard(report)}
+ ${spatialSection(report)}
  <div class="pa-wrap">
   <section class="pa-photo-block"><div class="pa-title-row"><h2 class="pa-section-title">整屋照片</h2>${photos.length>1?'<span class="pa-hint">点缩略图或滑动大图</span>':''}</div>${paGallery(photos,false)}</section>
   <section class="pa-report-section"><h2 class="pa-section-title">整屋评价</h2><div class="pa-text">${evaluation.map(text=>'<p>'+e(text)+'</p>').join('')}</div></section>
@@ -955,4 +986,8 @@ window.addEventListener('beforeunload',event=>{if(state.job||state.reading){even
 let printDetails=[];
 window.addEventListener('beforeprint',()=>{printDetails=[...document.querySelectorAll('.cr-card details,.pr-detail,.pr-other')].filter(d=>!d.open);printDetails.forEach(d=>d.open=true);});
 window.addEventListener('afterprint',()=>{printDetails.forEach(d=>d.open=false);printDetails=[];});
+// 空间索引是异步加载的：就绪后如果正停在报告页，补渲染一次，让「正在匹配…」变成结果。
+if(window.HomeSafeSpatial&&typeof window.HomeSafeSpatial.onChange==='function'){
+ window.HomeSafeSpatial.onChange(()=>{if(state.page==='report'&&state.report)render();});
+}
 render();loadRecords();

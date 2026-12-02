@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空间关联自测台 · 无需 Key</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 16px; font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f1f6fa; color: #172a3a; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 16px; color: #637587; font-size: 13px; }
+  section { background: #fff; border: 1px solid #e5edf4; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  label { font-size: 13px; color: #637587; }
+  input[type="number"] { width: 110px; padding: 6px 8px; border: 1px solid #d7e3ee; border-radius: 8px; font: inherit; }
+  button { padding: 7px 12px; border: 0; border-radius: 9px; background: #1a6ee0; color: #fff; font: inherit; cursor: pointer; }
+  button.secondary { background: #eef5fd; color: #1a6ee0; }
+  button:disabled { opacity: .5; cursor: default; }
+  pre { margin: 0; padding: 10px; background: #f4f8fb; border-radius: 8px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin: 4px 0; }
+  .ok { color: #12805c; font-weight: 600; }
+  .bad { color: #c0392b; font-weight: 600; }
+  .muted { color: #8b9aa8; }
+</style>
+</head>
+<body>
+<h1>空间关联自测台</h1>
+<p class="lead">
+  不需要高德 Key、不发任何网络请求。验证的是「坐标产物 → 索引 → 500 米召回 → 距离文案」这条链路。<br>
+  跑法：<code>npm run dev</code> 之后打开 <code>http://localhost:5173/tools/spatial-harness.html</code>
+</p>
+
+<section>
+  <h2>1) 准备索引</h2>
+  <div class="row">
+    <button id="load-embedded">用内置样例（不依赖文件）</button>
+    <button id="load-fetch" class="secondary">读取 /data/community-coords.json</button>
+    <button id="load-missing" class="secondary">模拟产物 404（测降级）</button>
+  </div>
+  <pre id="status">尚未加载。</pre>
+</section>
+
+<section>
+  <h2>2) 查询 500 米半径</h2>
+  <div class="row">
+    <label>经度 <input id="lng" type="number" step="0.000001" value="121.5012"></label>
+    <label>纬度 <input id="lat" type="number" step="0.000001" value="31.0881"></label>
+    <label>半径(米) <input id="radius" type="number" step="10" value="500"></label>
+    <button id="query">查询</button>
+  </div>
+  <ul id="results"><li class="muted">还没有结果。</li></ul>
+</section>
+
+<section>
+  <h2>3) 边界与去重（内置断言）</h2>
+  <div class="row"><button id="run-assert" class="secondary">跑内置断言</button></div>
+  <pre id="assert-out">未运行。</pre>
+</section>
+
+<script type="module">
+import { createSpatialIndex, formatDistance } from "/src/evidence/spatial.ts";
+import { parseCoordArtifact } from "/src/evidence/coords.ts";
+import { findNearbySync, primeSpatial, resetSpatialForTest, spatialSnapshot } from "/src/evidence/spatial-runtime.ts";
+
+const statusEl = document.getElementById("status");
+const resultsEl = document.getElementById("results");
+const assertEl = document.getElementById("assert-out");
+
+/** 内置样例：坐标是近似值，只用于验证链路。 */
+const EMBEDDED = {
+  schema: "community-coords/v1",
+  crs: "GCJ-02",
+  records: {
+    SH9001: { status: "resolved", name: "旧名小区A", district: "闵行区", city: "上海市",
+      anchors: [{ kind: "entity", confidence: "verified", lng: 121.5012, lat: 31.0881 }] },
+    SH9002: { status: "resolved", name: "浦海、海二小区联合项目", district: "浦东新区", city: "上海市",
+      anchors: [
+        { kind: "member", label: "浦海小区", confidence: "matched", lng: 121.5234, lat: 31.2412 },
+        { kind: "member", label: "海二小区", confidence: "matched", lng: 121.5241, lat: 31.2408 }
+      ] },
+    SH9003: { status: "unresolved", reason: "NO_MATCH" }
+  }
+};
+
+function say(text, tone) {
+  statusEl.textContent = text;
+  statusEl.className = tone ?? "";
+}
+
+function applyArtifact(value, source) {
+  const parsed = parseCoordArtifact(value);
+  const index = createSpatialIndex(parsed.anchors);
+  say(
+    `✓ ${source}\n`
+    + `记录 ${parsed.coverage.records}（已解析 ${parsed.coverage.resolved}）· 锚点 ${parsed.coverage.anchors} · 索引可用 ${index.size}\n`
+    + `crs=${value.crs}  schema=${value.schema}`, "ok");
+  window.__index = index;
+}
+
+document.getElementById("load-embedded").addEventListener("click", () => {
+  applyArtifact(EMBEDDED, "内置样例");
+});
+
+document.getElementById("load-fetch").addEventListener("click", async () => {
+  resetSpatialForTest();
+  const index = await primeSpatial();
+  if (!index) {
+    say("✗ 没有加载到 /data/community-coords.json（404 或格式不对）——\n  这属于预期降级：报告页会整块隐藏空间关联，其它功能不受影响。", "bad");
+    return;
+  }
+  window.__index = index;
+  say(`✓ 从 /data/community-coords.json 加载成功，可用锚点 ${index.size}，可以点上面的「查询」。`, "ok");
+});
+
+document.getElementById("load-missing").addEventListener("click", async () => {
+  resetSpatialForTest();
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response("not found", { status: 404 });
+  const index = await primeSpatial();
+  globalThis.fetch = original;
+  resetSpatialForTest();
+  const ok = index === null && spatialSnapshot() === null && findNearbySync({ lng: 121.5, lat: 31.2 }).length === 0;
+  say(ok
+    ? "✓ 404 降级正确：primeSpatial 返回 null、快照为空、同步召回返回空数组且不抛错。"
+    : "✗ 降级行为不符合预期，请看控制台。", ok ? "ok" : "bad");
+});
+
+document.getElementById("query").addEventListener("click", () => {
+  const index = window.__index;
+  if (!index) {
+    resultsEl.innerHTML = '<li class="bad">先在上面的第 1 步准备索引。</li>';
+    return;
+  }
+  const lng = Number(document.getElementById("lng").value);
+  const lat = Number(document.getElementById("lat").value);
+  const radiusM = Number(document.getElementById("radius").value) || 500;
+  const matches = index.findNearby({ lng, lat, radiusM, limit: 10 });
+  if (!matches.length) {
+    resultsEl.innerHTML = `<li class="muted">${radiusM} 米内没有匹配。未匹配不等于没有风险。</li>`;
+    return;
+  }
+  resultsEl.innerHTML = matches.map((match) => {
+    const kindText = { entity: "小区本体", member: "联合项目成员点", address: "地址点位" }[match.kind] ?? match.kind;
+    return `<li><strong>${match.communityName}</strong>
+      <span class="muted">${match.district} · 距选点 ${formatDistance(match.distanceMeters)}（直线）· ${kindText} · ${match.confidence}</span></li>`;
+  }).join("");
+});
+
+document.getElementById("run-assert").addEventListener("click", () => {
+  const lines = [];
+  const M_PER_DEG = (6371000 * Math.PI) / 180;
+  const base = { lng: 121.5012, lat: 31.0881 };
+  const north = (m) => ({ lng: base.lng, lat: base.lat + m / M_PER_DEG });
+
+  const boundary = createSpatialIndex([
+    { recordId: "IN", communityName: "在半径内", district: "闵行区", kind: "entity", confidence: "verified", ...north(499.9) },
+    { recordId: "OUT", communityName: "在半径外", district: "闵行区", kind: "entity", confidence: "verified", ...north(500.1) }
+  ]);
+  const ids = boundary.findNearby({ ...base, radiusM: 500 }).map((m) => m.recordId);
+  lines.push(`${ids.length === 1 && ids[0] === "IN" ? "✓" : "✗"} 边界：499.9 米召回、500.1 米不召回 → [${ids.join(", ")}]`);
+
+  const renamed = createSpatialIndex([
+    { recordId: "SH9001", communityName: "旧名小区A", district: "闵行区", kind: "entity", confidence: "verified", ...base }
+  ]);
+  const hit = renamed.findNearby({ ...north(180), radiusM: 500 });
+  const distanceOk = hit.length === 1 && Math.abs(hit[0].distanceMeters - 180) < 0.5;
+  lines.push(`${distanceOk ? "✓" : "✗"} DoD：名称完全无关、180 米内仍召回，距离回显 ${hit.length ? formatDistance(hit[0].distanceMeters) : "无"}`);
+
+  const far = renamed.findNearby({ ...north(620), radiusM: 500 });
+  lines.push(`${far.length === 0 ? "✓" : "✗"} DoD 反例：620 米外不召回`);
+
+  const dedupe = createSpatialIndex([
+    { recordId: "JOINT", communityName: "近的成员点", district: "浦东新区", kind: "member", confidence: "matched", ...north(120) },
+    { recordId: "JOINT", communityName: "远的成员点", district: "浦东新区", kind: "member", confidence: "matched", ...north(300) }
+  ]).findNearby({ ...base, radiusM: 500 });
+  lines.push(`${dedupe.length === 1 && dedupe[0].communityName === "近的成员点" ? "✓" : "✗"} 去重：同一记录两个锚点只出最近的一条`);
+
+  lines.push(`${formatDistance(178.6) === "180 米" && formatDistance(1234) === "1.2 公里" ? "✓" : "✗"} 距离文案：${formatDistance(178.6)} / ${formatDistance(1234)}`);
+  assertEl.textContent = lines.join("\n");
+});
+
+say("尚未加载。先点第 1 步的任一按钮。");
+</script>
+</body>
+</html>

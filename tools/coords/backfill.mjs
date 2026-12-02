@@ -1,0 +1,191 @@
+/**
+ * 第二步：按策略瀑布补坐标，并用「逆地理编码反向校验」定置信度。
+ *
+ *   node --env-file=.env.local tools/coords/backfill.mjs --limit 20 --qps 3
+ *   node --env-file=.env.local tools/coords/backfill.mjs --only SH016,SH018 --resume
+ *
+ * 每处理完一条就落盘（tools/coords/.work/resolved.json），中断后可直接续跑。
+ */
+import path from "node:path";
+import { CACHE_DIR, WORK_DIR, loadRecords, normalizeDistrict, normalizeName, queryCandidates, readJson, writeJson } from "./lib/kb.mjs";
+import { AmapError, createAmapClient } from "./lib/amap-web.mjs";
+import { isResidentialPoi, sameCommunity } from "../../src/ui/map/reverse.ts";
+
+/** 上海行政范围（含崇明）：坐标落在外面的，一律判定为"串到外地同名小区"。 */
+const SHANGHAI_BBOX = { minLng: 120.85, maxLng: 122.12, minLat: 30.68, maxLat: 31.88 };
+
+function parseArgs(argv) {
+  const out = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (!arg.startsWith("--")) continue;
+    const key = arg.slice(2);
+    const next = argv[index + 1];
+    if (next && !next.startsWith("--")) {
+      out[key] = next;
+      index += 1;
+    } else {
+      out[key] = true;
+    }
+  }
+  return out;
+}
+
+function insideShanghai(point) {
+  return point.lng >= SHANGHAI_BBOX.minLng && point.lng <= SHANGHAI_BBOX.maxLng
+    && point.lat >= SHANGHAI_BBOX.minLat && point.lat <= SHANGHAI_BBOX.maxLat;
+}
+
+function round6(value) {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+/** 用一条候选策略拿到若干坐标点。 */
+async function locate(client, request) {
+  if (request.type === "geocode") {
+    const hit = await client.geocode({ address: request.address, city: request.city });
+    return hit ? [hit] : [];
+  }
+  const pois = await client.placeText({ keywords: request.keywords, city: request.city });
+  return pois
+    .filter((poi) => isResidentialPoi({ name: poi.name, distance: Number.POSITIVE_INFINITY, type: poi.type }))
+    .map((poi) => ({ ...poi, formatted: poi.name, level: "poi" }));
+}
+
+/**
+ * 反向校验：用坐标再查一次逆地理，看 AOI 名字对不对得上。
+ * 这一层是"假坐标"的唯一拦截点，宁可少补，不可错补。
+ */
+async function validate(client, meta, candidate, point) {
+  const regeo = await client.regeo({ lng: point.lng, lat: point.lat });
+  const districtMatch = normalizeDistrict(regeo.district) === normalizeDistrict(meta.district)
+    || normalizeDistrict(regeo.district).includes(normalizeDistrict(meta.district));
+
+  if (!districtMatch) {
+    return { confidence: "rejected", reason: `区县不符：${regeo.district || "未知"} ≠ ${meta.district}` };
+  }
+
+  const names = [meta.entity_name, ...(meta.entity_aliases ?? []), candidate.label].map(normalizeName).filter(Boolean);
+  const aoi = normalizeName(regeo.aoiName);
+  const poiNames = regeo.pois.map((poi) => normalizeName(poi.name));
+
+  const nameMatched = names.some((name) => sameCommunity(name, aoi))
+    || names.some((name) => poiNames.some((poi) => sameCommunity(name, poi)));
+  if (nameMatched) {
+    return { confidence: "verified", reason: `逆地理命中：${regeo.aoiName || "周边 POI"}` };
+  }
+
+  // 名字对不上但区县、坐标来源都可信：降级为 matched，并在报告里如实标注。
+  return { confidence: "matched", reason: `区县一致但名称未命中原名（AOI：${regeo.aoiName || "无"}）` };
+}
+
+async function resolveRecord(client, record) {
+  const meta = record.metadata;
+  const tried = [];
+  const anchors = [];
+  let lastError = null;
+
+  for (const candidate of queryCandidates(meta)) {
+    try {
+      const points = await locate(client, candidate.request);
+      for (const point of points.slice(0, 3)) {
+        if (!insideShanghai(point)) {
+          tried.push({ strategy: candidate.strategy, label: candidate.label, lng: round6(point.lng), lat: round6(point.lat), confidence: "rejected", reason: "坐标在上海范围外" });
+          continue;
+        }
+        const verdict = await validate(client, meta, candidate, point);
+        tried.push({
+          strategy: candidate.strategy,
+          label: candidate.label,
+          lng: round6(point.lng),
+          lat: round6(point.lat),
+          confidence: verdict.confidence,
+          reason: verdict.reason,
+        });
+        if (verdict.confidence === "rejected") continue;
+
+        const anchor = {
+          kind: candidate.kind,
+          confidence: verdict.confidence,
+          lng: round6(point.lng),
+          lat: round6(point.lat),
+        };
+        if (candidate.kind === "member" && candidate.label !== meta.entity_name) anchor.label = candidate.label;
+        const duplicated = anchors.some((item) => item.kind === anchor.kind && item.lng === anchor.lng && item.lat === anchor.lat);
+        if (!duplicated) anchors.push(anchor);
+
+        // 命中原名/别名就算完成，不再继续花额度试后面的策略。
+        if (verdict.confidence === "verified") {
+          return { status: "resolved", anchors, tried, strategy: candidate.strategy };
+        }
+      }
+    } catch (error) {
+      lastError = error;
+      if (error instanceof AmapError && /INVALID_USER_KEY|USERKEY|NO_KEY|DAILY_QUERY_OVER_LIMIT/i.test(error.info ?? "")) throw error;
+      tried.push({ strategy: candidate.strategy, label: candidate.label, error: String(error?.message ?? error) });
+    }
+  }
+
+  return {
+    status: anchors.length > 0 ? "resolved" : "unresolved",
+    anchors,
+    tried,
+    reason: anchors.length > 0 ? "" : (lastError ? "REQUEST_FAILED" : "NO_MATCH"),
+  };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const key = (process.env.AMAP_WEB_KEY ?? "").trim();
+  if (!key) {
+    console.error("缺少 AMAP_WEB_KEY（必须是「Web服务」类型的 Key，不要用 VITE_ 前缀）。");
+    console.error("写法：在 .env.local 里加一行 AMAP_WEB_KEY=你的Key，然后用 node --env-file=.env.local 运行。");
+    process.exit(2);
+  }
+
+  const qps = Number(args.qps ?? 3);
+  const client = createAmapClient({ key, qps, cacheDir: CACHE_DIR, log: args.verbose ? console.log : () => {} });
+  const statePath = path.join(WORK_DIR, "resolved.json");
+  const state = readJson(statePath, { started_at: new Date().toISOString(), records: {} });
+
+  const only = args.only ? new Set(String(args.only).split(",").map((value) => value.trim()).filter(Boolean)) : null;
+  const limit = args.limit ? Number(args.limit) : Number.POSITIVE_INFINITY;
+  const records = loadRecords();
+
+  let processed = 0;
+  let resolved = 0;
+  let unresolved = 0;
+
+  for (const record of records) {
+    const id = record.metadata.id;
+    if (only && !only.has(id)) continue;
+    if (state.records[id] && !args.force) continue;
+    if (processed >= limit) break;
+
+    processed += 1;
+    const result = await resolveRecord(client, record);
+    state.records[id] = result;
+    state.updated_at = new Date().toISOString();
+    writeJson(statePath, state);
+
+    if (result.status === "resolved") {
+      resolved += 1;
+      const confidences = result.anchors.map((anchor) => anchor.confidence).join("/");
+      console.log(`${id}  ✓ ${record.metadata.entity_name}  [${confidences}] via ${result.strategy}`);
+    } else {
+      unresolved += 1;
+      console.log(`${id}  ✗ ${record.metadata.entity_name}  ${result.reason}`);
+    }
+  }
+
+  console.log("");
+  console.log(`本次处理 ${processed} 条：成功 ${resolved}，未解析 ${unresolved}`);
+  console.log(`请求次数 ${client.stats().calls}（命中缓存的请求不计入）`);
+  console.log(`结果已写入 ${statePath}`);
+  console.log("下一步：node tools/coords/build.mjs");
+}
+
+main().catch((error) => {
+  console.error(error?.message ?? error);
+  process.exit(1);
+});

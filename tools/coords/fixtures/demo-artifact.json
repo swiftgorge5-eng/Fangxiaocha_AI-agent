@@ -1,0 +1,33 @@
+{
+  "_note": "演示数据，用来看清 UI 形态；坐标是近似值，不要当真实核验结果提交。生成真实产物请跑 tools/coords/backfill.mjs。",
+  "schema": "community-coords/v1",
+  "crs": "GCJ-02",
+  "generated_at": "2026-11-27T00:00:00+08:00",
+  "source": "demo-fixture",
+  "city_default": "上海市",
+  "records": {
+    "SH016": {
+      "status": "resolved",
+      "name": "浦江颐城尚院",
+      "district": "闵行区",
+      "city": "上海市",
+      "anchors": [
+        { "kind": "entity", "confidence": "matched", "lng": 121.5012, "lat": 31.0881 }
+      ]
+    },
+    "SH018": {
+      "status": "resolved",
+      "name": "浦海、海二小区联合项目",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        { "kind": "member", "label": "浦海小区", "confidence": "matched", "lng": 121.5234, "lat": 31.2412 },
+        { "kind": "member", "label": "海二小区", "confidence": "matched", "lng": 121.5241, "lat": 31.2408 }
+      ]
+    },
+    "SH1029": {
+      "status": "unresolved",
+      "reason": "NO_MATCH"
+    }
+  }
+}

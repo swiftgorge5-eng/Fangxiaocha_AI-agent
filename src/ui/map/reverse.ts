@@ -76,6 +76,10 @@ export function sameCommunity(left: string, right: string): boolean {
   if (!a || !b) return false;
   if (a === b) return true;
   if (a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a))) return true;
+  // 等长但不同名：不再用字符集相似度兜底。
+  // 否则「香樟苑 / 香樟园」这种一字之差会以 2/3 ≈ 0.67 被并成一个，
+  // 把隔壁小区认成本小区——召回半径才 500 米，这种错并会让提示直接指错楼。
+  if (a.length === b.length) return false;
   return overlapRatio(a, b) >= 0.6;
 }
 

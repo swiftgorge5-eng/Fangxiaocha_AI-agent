@@ -11,6 +11,9 @@ export interface NearbyCommunityHit {
   address?: string;
   distance?: number;
   type?: string;
+  /** POI 自身坐标（GCJ-02）。缓存命中时用它把距离按当前准星重算。 */
+  lng?: number;
+  lat?: number;
 }
 
 function addressText(poi: NearbyPoi): string | undefined {
@@ -60,11 +63,16 @@ export function searchNearbyCommunities(
         const key = name.replace(/[\s（(].*$/u, "");
         if (seen.has(key)) continue;
         seen.add(key);
+        const point = poi.location;
+        const located = point && Number.isFinite(point.lng) && Number.isFinite(point.lat)
+          ? { lng: point.lng, lat: point.lat }
+          : {};
         items.push({
           name,
           address: addressText(poi),
           distance: Number.isFinite(candidate.distance) ? Math.round(candidate.distance) : undefined,
           type: candidate.type,
+          ...located,
         });
       }
       items.sort((left, right) => (left.distance ?? Infinity) - (right.distance ?? Infinity));

@@ -50,6 +50,138 @@
   border-radius: 12px;
   background: var(--color-input, #f4f8fb);
 }
+.mp-city {
+  flex: 0 0 auto;
+  max-width: 78px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-input, #f4f8fb);
+  color: var(--color-text-secondary, #637587);
+  font-size: 0.8125rem;
+}
+
+/* 选点面板里的「周边 500 米内历史记录」 */
+.mp-history:empty {
+  display: none;
+}
+.mp-history {
+  margin: 6px 0 2px;
+}
+.mp-history-title {
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-secondary, #637587);
+}
+.mp-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-history-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-input, #f4f8fb);
+}
+.mp-history-list strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mp-history-meta {
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+.mp-history-note {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+
+/* 同名小区候选 */
+.mp-candidates:empty {
+  display: none;
+}
+.mp-cand-title {
+  margin: 6px 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-secondary, #637587);
+}
+.mp-cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-cand-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line, #e5edf4);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.mp-cand-list strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mp-cand-meta {
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+
+/* 报告页：周边 500 米内关联小区 */
+.pa-spatial-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pa-spatial-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line, #e5edf4);
+  border-radius: 12px;
+  background: var(--color-card, #fff);
+}
+.pa-spatial-list strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.pa-spatial-meta {
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+.pa-spatial-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--color-text-secondary, #637587);
+}
+.pa-spatial .pa-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
 .mp-search-icon {
   color: var(--color-text-tertiary, #8b9aa8);
   font-size: 16px;

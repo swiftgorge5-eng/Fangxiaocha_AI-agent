@@ -18,6 +18,8 @@ export interface AmapMap {
   off(event: string, handler?: () => void): void;
   setCenter(position: [number, number]): void;
   setZoom(zoom: number): void;
+  /** 2.0 才有；切换城市时用它做平滑过渡 */
+  setZoomAndCenter?(zoom: number, center: [number, number], immediately?: boolean, duration?: number): void;
   getCenter(): AmapLngLat;
   add(overlay: unknown): void;
   remove(overlay: unknown): void;
@@ -99,6 +101,10 @@ export interface NearbyPoi {
   address?: string | string[];
   type?: string;
   location?: AmapLngLat;
+  /** 所在区（高德 POI 的 adname），用于同名小区消歧 */
+  adname?: string;
+  /** 所在城市（高德 POI 的 cityname） */
+  cityname?: string;
 }
 
 export interface AmapPlaceSearch {
@@ -140,9 +146,14 @@ const LOAD_TIMEOUT_MS = 15_000;
 
 export const AMAP_MISSING_KEY = "尚未配置高德地图 Key";
 
+/**
+ * 读取 Vite 注入的环境变量。
+ * `import.meta.env` 在非 Vite 运行时（例如 node:test）是 undefined，
+ * 这里必须防御一下——否则会抛 TypeError，而不是返回空 Key 让调用方给友好提示。
+ */
 function envValue(name: "VITE_AMAP_KEY" | "VITE_AMAP_SECURITY"): string {
-  const env = import.meta.env as unknown as Record<string, unknown>;
-  const value = env[name];
+  const meta = import.meta as unknown as { env?: Record<string, unknown> };
+  const value = meta.env?.[name];
   return typeof value === "string" ? value.trim() : "";
 }
 
