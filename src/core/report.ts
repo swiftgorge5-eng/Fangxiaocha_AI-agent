@@ -63,19 +63,14 @@ export function composeReport(photoResult: PhotoObservationResult, evidenceResul
       missing.push("没有信息完整且与小区一致的 confirmed 公开条目");
     }
     if (evidence.items.some(item => item.sourceType === "synthetic")) limitations.push("包含 synthetic 合成演示数据；演示数据不构成真实公开证据，不参与评分门槛。");
-    limitations.push("daylight_cue 未定义正负方向，暂不计分；租住方式不改变评分。不同 photoId 是否属于同一原图无法由本接口判断。");
+    limitations.push("四类观察仅用于事实整理，均不生成未校准评分。不同 photoId 是否属于同一原图无法由本接口判断。");
     if (missing.length) {
       return { status: "success", risk: { score: null, level: "insufficient", calibrated: false,
         explanation: `证据不足：${missing.join("；")}。unknown 不按 absent 处理，不能据此判断房屋安全。D 未独立核验网页。` },
         observations, evidence, limitations, rentalMode };
     }
-    const contributions = REPORT_CATEGORIES.map(category => ({ category,
-      units: observations.some(row => row.category === category && row.state === "present") ? REPORT_RULES.weights[category] : 0 }));
-    const score = contributions.reduce((sum, row) => sum + row.units, 0) / 100;
-    const level = score >= REPORT_RULES.highAt ? "high" : score >= REPORT_RULES.mediumAt ? "medium" : "low";
-    const detail = contributions.map(row => `${REPORT_RULES.labels[row.category]} ${row.units}/100`).join("，");
-    return { status: "success", risk: { score, level, calibrated: false,
-      explanation: `V0.1 暂定规则符合度：${detail}，合计 ${score}；low < ${REPORT_RULES.mediumAt}，medium < ${REPORT_RULES.highAt}，high >= ${REPORT_RULES.highAt}。四类观察均有明确理由，B 声明的匹配与来源信息满足原型门槛；D 未独立核验网页。present 仅为可见迹象，absent 仅为可见区域未见迹象；low/medium/high 是规则提示强度，不是危险或安全等级，0 也不表示零风险。` },
+    return { status: "success", risk: { score: null, level: "insufficient", calibrated: false,
+      explanation: "观察与来源信息已整理；评分规则未经校准，不生成数字或概率。D 未独立核验网页。请结合具体观察、记录日期和涉及范围进行现场核实。" },
       observations, evidence, limitations, rentalMode };
   } catch {
     // Never echo raw objects, getters, schema-library errors or provider messages.

@@ -30,38 +30,11 @@ public URL 必须是绝对 HTTPS URL；缺失、HTTP、含凭据/fragment、本�
 
 C 的理由必须描述可见事实；含甲醛、产权、承重墙、违法/违规等超出视觉事实范围的受限术语会被拒绝，避免把推断当作视觉结论。该保守词表不是完整语义事实核验；E 必须按来源分层展示 B 的上游摘要，不将其作为 D 的独立证实或自行生成住房风险指控。
 
-## 数字分数门槛
+## 当前评分与核验规则
 
-以下条件必须全部满足：
-
-1. C 至少返回观察；四个类别全部有非 unknown 状态和至少一条非空具体理由。
-2. 去重后的所有观察均非 unknown，所有明确观察均有理由。即使其他照片覆盖完整，仍有 unknown 时也返回 null，此为保守原型策略。
-3. B status=matched；query.city 和 query.communityName 非空。
-4. 至少一个 public、confirmed 条目与 query.communityName 一致，并且 title/publisher/summary/date 信息完整，URL 通过结构校验。
-5. 没有 confirmed public 条目指向其他小区。名称比较采用 NFKC 后精确比较，不模糊匹配或自行消歧。
-
-这些是“上游声明和输入完整性门槛”，不是 D 已验证真实来源。B 的 EvidenceItem 没有独立 city/district 字段，D 无法再次核实地址对应；也无法由 photoId 判断是否真的来自不同原图。本函数不要求多张照片，以免靠复制并重命名 photoId 增加所谓覆盖度；也不证明单张照片能覆盖整套住房。
-
-## score=null 的条件
-
-无观察、全部 unknown、任何部分 unknown、缺少类别、明确观察缺少理由、小区 ambiguous、无匹配/无条目、缺少城市或小区、无 public 条目、仅 synthetic、公开条目仅 possible、confirmed 小区不一致，或没有信息完整的 confirmed public 条目时，输出 score=null、level=insufficient、calibrated=false。
-
-日期在接口中允许 null，但本原型将未知日期视为来源信息不足，不能满足数字门槛。title/publisher/summary 的空字符串是信息不足，不假装完整。非法结构（例如 public URL 缺失/非法、日期格式错、枚举错）返回受控错误，而不是伪造不足报告。no_match 却带条目视为结构语义冲突并拒绝。
-
-## 计分、类别语义和阈值
-
-配置集中于 report-rules.ts，冻结对象防止运行中修改。仅在上述门槛满足后计算：
-
-| 类别 | present 的分值（满分 100） | 理由与边界 |
-| --- | --- | --- |
-| renovation_trace | 35 | 装修痕迹值得进一步询问，但可能完全正常 |
-| partition_trace | 40 | 分隔痕迹作为核查提示，不证明违法或承重性质 |
-| moisture_trace | 25 | 潮湿可见痕迹需要核查，不证明漏点、健康影响或责任 |
-| daylight_cue | 0 | 规范未说明“采光线索”的正负方向，不能把 present 自动解释为采光差 |
-
-每类最多贡献一次，score = 各类 present 分值之和 / 100，范围 0–1。absent 贡献 0，仅表示相关区域清晰可见但未见迹象；unknown 不进入数值计算。daylight_cue 虽暂不加分，仍要求有明确观察以满足四类覆盖门槛。
-
-low: score < 0.35；medium: 0.35 ≤ score < 0.65；high: score ≥ 0.65。这是规则提示强度，不是房屋危险/安全等级。权重和阈值是人工原型参数，没有训练、标注统计或概率校准依据；所有输出 calibrated=false。即使 score=0、level=low，也不表示零风险或房屋安全。公开条目不按数量、文本情绪或主张额外加分；rentalMode 仅原样保留，不改变分数。
+2026-12-03 起，所有有效输入均返回 score=null、level=insufficient、calibrated=false。即使四类观察和公开资料均完整，也不生成未经校准的数值、等级或概率。insufficient 表示缺少可发布的评分依据，报告仍可提供有效观察。
+保留缺项原因提示、输入结构校验、来源范围、去重和冲突检查。已存在的历史权重参数不再用于 composeReport 输出。
+现场核验动作由 src/app/photo-service.ts 提供。跨照片对照仍遵循四类逐图契约，各自陈述可见事实，不能由软装反差推断隐瞒翻新或房屋整体问题。
 
 ## 去重与冲突
 
@@ -71,9 +44,9 @@ low: score < 0.35；medium: 0.35 ≤ score < 0.65；high: score ≥ 0.65。这�
 
 ## 说明与演示边界
 
-explanation 列出实际类别贡献、合计和阈值；不足时给出所有适用的固定原因。不引用任意输入文本生成诊断或指控。
+explanation 说明不生成未校准评分；资料不足时给出适用的固定原因。不引用任意输入文本生成诊断或指控。
 
-limitations 始终覆盖甲醛、结构安全、产权/合同、无资料不代表无风险、未校准、来源未独立核验。出现 synthetic 时额外明确标注“合成演示数据”，保留 sourceType，不计作公开门槛。混合存在合格 public 与 synthetic 时可计算，但合成条目仍显著披露。
+limitations 始终覆盖甲醛、结构安全、产权/合同、无资料不代表无风险、未校准、来源未独立核验。出现 synthetic 时额外明确标注“合成演示数据”，保留 sourceType，不计作公开门槛。混合来源保留各自类型，所有路径均不生成评分。
 
 测试中使用 example.test 域名、合成小区和 sourceType=public 仅模拟 B 的声明以验证规则分支，绝不表示真实公开记录。测试不联网，也不虚构真实住房标签或准确率。
 

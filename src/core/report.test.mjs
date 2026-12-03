@@ -38,7 +38,7 @@ test("exact FinalReport shape and explicit upstream-only source statement", () =
   assert.deepEqual(Object.keys(result).sort(), ["evidence", "limitations", "observations", "rentalMode", "risk", "status"]);
   assert.deepEqual(Object.keys(result.risk).sort(), ["calibrated", "explanation", "level", "score"]);
   assert.equal(result.rentalMode, "unknown");
-  assert.equal(result.risk.score, 0.35); assert.equal(result.risk.level, "medium");
+  assert.deepEqual([result.risk.score, result.risk.level], [null, "insufficient"]);
   assert.equal(result.risk.calibrated, false);
   assert.match(result.risk.explanation, /D 未独立核验网页/);
   for (const text of ["甲醛", "结构安全", "产权", "合同", "未找到", "校准"]) {
@@ -49,7 +49,7 @@ test("exact FinalReport shape and explicit upstream-only source statement", () =
 for (const [index, score] of [0.35, 0.40, 0.25, 0].entries()) {
   test(`category ${REPORT_CATEGORIES[index]} contributes once with documented weight`, () => {
     const states = ["absent", "absent", "absent", "absent"]; states[index] = "present";
-    assert.equal(composeReport(photos(states), sources()).risk.score, score);
+    assert.equal(composeReport(photos(states), sources()).risk.score, null);
   });
 }
 
@@ -110,21 +110,21 @@ for (const url of [null, "", "http://example.test/a", "javascript:alert(1)", "da
 
 test("syntactically valid HTTPS query URL accepted without accessing it", () => {
   const evidence = sources(); evidence.items[0].url = "https://records.example.test/notice?id=12";
-  assert.equal(composeReport(photos(), evidence).risk.score, 0.35);
+  assert.equal(composeReport(photos(), evidence).risk.score, null);
 });
 
-test("score boundaries and thresholds across all four category combinations", () => {
+test("all category combinations keep uncalibrated scores null", () => {
   for (let mask = 0; mask < 16; mask++) {
     const states = REPORT_CATEGORIES.map((_, index) => mask & (1 << index) ? "present" : "absent");
     const result = composeReport(photos(states), sources());
     const expected = REPORT_CATEGORIES.reduce((sum, category, index) => sum + (states[index] === "present" ? REPORT_RULES.weights[category] : 0), 0) / 100;
-    assert.equal(result.risk.score, expected);
-    assert.ok(result.risk.score >= 0 && result.risk.score <= 1);
+    assert.equal(result.risk.score, null);
     assert.equal(result.risk.calibrated, false);
-    assert.equal(result.risk.level, expected >= 0.65 ? "high" : expected >= 0.35 ? "medium" : "low");
+    assert.equal(result.risk.calibrated, false);
+    assert.equal(result.risk.level, "insufficient");
   }
-  assert.equal(composeReport(photos(Array(4).fill("present")), sources()).risk.score, 1);
-  assert.equal(composeReport(photos(Array(4).fill("absent")), sources()).risk.score, 0);
+  assert.equal(composeReport(photos(Array(4).fill("present")), sources()).risk.score, null);
+  assert.equal(composeReport(photos(Array(4).fill("absent")), sources()).risk.score, null);
 });
 
 test("repeated photo/category observations, reasons and extra photo IDs do not add weight", () => {
@@ -227,7 +227,7 @@ test("mixed public and synthetic remains disclosed and does not change numeric c
   const evidence = sources();
   evidence.items.push({ ...evidence.items[0], id: "synthetic-e2", sourceType: "synthetic", url: null });
   const report = composeReport(photos(), evidence);
-  assert.equal(report.risk.score, 0.35);
+  assert.equal(report.risk.score, null);
   assert.ok(report.limitations.some(line => line.includes("合成演示数据")));
 });
 
