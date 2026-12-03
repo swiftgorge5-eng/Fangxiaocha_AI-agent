@@ -6,7 +6,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRequest, extractText, parseJsonObject } from "./providers.ts";
 import { normalizeObservations } from "./validate.ts";
-import { createPhotoObserver } from "./observer.ts";
+import { createMultiroomPhotoObserver, createPhotoObserver } from "./observer.ts";
+import { buildPrompt } from "./prompt.ts";
 import { validatePhotos } from "../core/report-validation.ts";
 import { toSafeError } from "../core/errors.ts";
 
@@ -143,6 +144,67 @@ test("观察器：正常返回并过契约校验", async () => {
   assert.equal(validatePhotos(result).observations.length, 8);
 });
 
+test("DeepSeek 实际请求：包含新提示词，单图和多图均保持 photoId 对应", async () => {
+  for (const selectedPhotos of [photos.slice(0, 1), photos]) {
+    const expectedIds = selectedPhotos.map((photo) => photo.id);
+    let content;
+    const observer = createPhotoObserver({
+      fetchImpl: async (url, init) => {
+        assert.equal(url, "https://api.deepseek.com/chat/completions");
+        const body = JSON.parse(init.body);
+        assert.equal(body.model, "deepseek-flash");
+        content = body.messages[0].content;
+        return okResponse({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                observations: expectedIds.map((photoId) => ({
+                  photoId,
+                  category: "daylight_cue",
+                  state: "present",
+                  evidence: [`${photoId} 对应照片左侧窗边有光斑`],
+                })),
+              }),
+            },
+          }],
+        });
+      },
+    });
+    const result = await observer({
+      photos: selectedPhotos,
+      apiKey: "sk-demo-key",
+      provider: "gemini",
+      signal: new AbortController().signal,
+    });
+
+    assert.ok(Array.isArray(content));
+    assert.equal(content[0].text, buildPrompt(selectedPhotos.length));
+    for (const required of ["具体物体或部位", "按协议覆盖四类", "窗边较亮", "可见光斑或投影", "可见直射光", "具体核查对象", "不写现场检查动作", "不得串图",
+      "哪个位置、看到了什么具体痕迹",
+      "右侧门套下沿有一块边界清晰的补漆",
+      "不得据此推断近期翻新",
+      "照片只覆盖局部、无法判断时用 unknown",
+      "不推断施工时间、翻新次数或原因"]) {
+      assert.ok(content[0].text.includes(required), `提示词缺少：${required}`);
+    }
+    assert.deepEqual(
+      content.filter((part) => part.type === "text").slice(1).map((part) => part.text),
+      expectedIds.map((photoId) => `下一张照片的 photoId：${photoId}`),
+    );
+
+    const validated = validatePhotos(result);
+    assert.equal(validated.observations.length, expectedIds.length * 4);
+    assert.deepEqual([...new Set(validated.observations.map((row) => row.photoId))].sort(), [...expectedIds].sort());
+    for (const photoId of expectedIds) {
+      const rows = validated.observations.filter((row) => row.photoId === photoId);
+      assert.equal(rows.length, 4);
+      const daylight = rows.find((row) => row.category === "daylight_cue");
+      assert.equal(daylight.state, "present");
+      assert.deepEqual(daylight.evidence, [`${photoId} 对应照片左侧窗边有光斑`]);
+    }
+  }
+});
+
 test("观察器：Key 为空直接拒绝，且不发请求", async () => {
   let called = false;
   const observer = createPhotoObserver({ fetchImpl: async () => { called = true; return okResponse({}); } });
@@ -210,4 +272,165 @@ test("观察器：不把 Key 或图片写进错误信息", async () => {
     assert.ok(!safe.message.includes("sk-demo-key"));
     assert.ok(!safe.message.includes("AAAA"));
   }
+});
+
+test("提示词：多图模式包含 photoRooms 与跨房间对照，单图模式保持不含跨图字段", () => {
+  assert.match(buildPrompt(2, true), /photoRooms/u);
+  assert.match(buildPrompt(2, true), /crossRoomObservations/u);
+  assert.match(buildPrompt(2, true), /room 只能取 /u);
+  assert.match(buildPrompt(2, true), /两张本次提交的不同照片/u);
+  assert.notEqual(buildPrompt(1, true), buildPrompt(1));
+  assert.doesNotMatch(buildPrompt(2), /photoRooms/u);
+  assert.doesNotMatch(buildPrompt(2), /crossRoomObservations/u);
+});
+
+function runMultiroom(payload, submittedPhotos = photos) {
+  const observer = createMultiroomPhotoObserver({
+    fetchImpl: async (_url, init) => {
+      const parts = JSON.parse(init.body).messages[0].content;
+      assert.match(parts[0].text, /photoRooms/u);
+      assert.deepEqual(
+        parts.slice(1).filter((part) => part.type === "text").map((part) => part.text),
+        submittedPhotos.map(({ id }) => `下一张照片的 photoId：${id}`),
+      );
+      return okResponse({ choices: [{ message: { content: JSON.stringify(payload) } }] });
+    },
+  });
+  return observer({
+    photos: submittedPhotos,
+    apiKey: "sk-demo-key",
+    provider: "gemini",
+    signal: new AbortController().signal,
+  });
+}
+
+// validatePhotos 用白名单校验根字段，会拒绝额外的 photoRooms；这里只校验 observations 切片。
+const validateObservations = (result) => validatePhotos({ schema_version: result.schema_version, observations: result.observations });
+
+test("多图观察器：单张识别为客厅时返回对应 photoRooms", async () => {
+  const [one] = photos;
+  const result = await runMultiroom(
+    { photoRooms: [{ photoId: one.id, room: "living_room" }] },
+    [one],
+  );
+  assert.deepEqual(result.photoRooms, [{ photoId: one.id, room: "living_room" }]);
+  assert.equal(validateObservations(result).observations.length, 4);
+});
+
+test("多图观察器：标签逆序返回时按提交 photoId 关联并保持提交顺序", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p2", room: "kitchen" },
+      { photoId: "p1", room: "living_room" },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "living_room" },
+    { photoId: "p2", room: "kitchen" },
+  ]);
+});
+
+test("多图观察器：非法、缺失、unknown 与冲突标签都归一为 unknown", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "invalid_room" },
+      { photoId: "ghost", room: "bedroom" },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
+});
+
+test("多图观察器：模型未返回 photoRooms 时每张补 unknown", async () => {
+  const result = await runMultiroom({});
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
+});
+
+test("多图观察器：跨房间照片引用逆序返回时，各自现象仍对应正确照片", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p2", room: "kitchen" },
+      { photoId: "p1", room: "living_room" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p2", phenomenon: "厨房门框下沿有掉漆，露出浅色底材" },
+          { photoId: "p1", phenomenon: "客厅门框表面光滑，颜色均匀" },
+        ],
+        verification: "到现场对照两处门框饰面，并询问装修时间。",
+      },
+    ],
+  });
+  assert.equal(result.crossRoomObservations.length, 1);
+  assert.deepEqual(result.crossRoomObservations[0].evidence.map((item) => item.photoId), ["p2", "p1"]);
+  assert.match(result.crossRoomObservations[0].evidence[0].phenomenon, /厨房门框下沿有掉漆/u);
+  assert.match(result.crossRoomObservations[0].evidence[1].phenomenon, /客厅门框表面光滑/u);
+  assert.match(result.crossRoomObservations[0].verification, /现场对照/u);
+});
+
+test("多图观察器：同图重复、无效 photoId 或缺少依据的跨房间对照被丢弃", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p1", phenomenon: "门框下沿有掉漆" },
+        ],
+        verification: "对照同一张照片里的门框。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "ghost", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照门框与窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "对照窗台。",
+      },
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "门框表面光滑" },
+          { photoId: "p2", phenomenon: "窗台有裂纹" },
+        ],
+        verification: "",
+      },
+    ],
+  });
+  assert.deepEqual(result.crossRoomObservations, []);
+});
+
+test("多图观察器：两张照片都属于同一已知空间时不算跨房间", async () => {
+  const result = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "kitchen" },
+    ],
+    crossRoomObservations: [
+      {
+        evidence: [
+          { photoId: "p1", phenomenon: "柜门表面光滑" },
+          { photoId: "p2", phenomenon: "柜门下沿有掉漆" },
+        ],
+        verification: "对照柜门饰面。",
+      },
+    ],
+  });
+  assert.deepEqual(result.crossRoomObservations, []);
 });
