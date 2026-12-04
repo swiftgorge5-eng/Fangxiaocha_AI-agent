@@ -26,15 +26,25 @@ export function queryCandidates(meta) {
   const city = meta.city;
   const district = meta.district ?? "";
   const out = [];
+  const isAddressPoint = /(点位|门口|附近)$/u.test(meta.entity_name ?? "");
+
+  if (meta.address && isAddressPoint) {
+    out.push({
+      strategy: "geocode-address",
+      kind: "address",
+      label: meta.entity_name,
+      request: { type: "geocode", address: `${city}${district}${meta.address}`, city },
+    });
+  }
 
   out.push({
     strategy: "geocode-structured",
-    kind: "entity",
+    kind: isAddressPoint ? "address" : "entity",
     label: meta.entity_name,
     request: { type: "geocode", address: `${city}${district}${meta.entity_name}`, city },
   });
 
-  if (meta.address) {
+  if (meta.address && !isAddressPoint) {
     out.push({
       strategy: "geocode-address",
       kind: "entity",

@@ -123,8 +123,8 @@ export function parseCoordArtifact(value: unknown): ParsedCoords {
 }
 
 function defaultUrl(): string {
-  const meta = import.meta as unknown as { env?: { BASE_URL?: string } };
-  const base = typeof meta.env?.BASE_URL === "string" && meta.env.BASE_URL ? meta.env.BASE_URL : "/";
+  const rawBase: unknown = import.meta.env ? import.meta.env.BASE_URL : "/";
+  const base = typeof rawBase === "string" && rawBase ? rawBase : "/";
   return `${base.endsWith("/") ? base : `${base}/`}${COORD_PATH}`;
 }
 

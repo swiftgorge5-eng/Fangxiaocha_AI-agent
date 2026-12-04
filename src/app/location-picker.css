@@ -66,7 +66,7 @@
   display: none;
 }
 .mp-history {
-  margin: 6px 0 2px;
+  margin: 8px 0 2px;
 }
 .mp-history-title {
   margin: 0 0 6px;
@@ -87,6 +87,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
+  border: 1px solid var(--color-border, #dce6ee);
   border-radius: 10px;
   background: var(--color-input, #f4f8fb);
 }
@@ -96,7 +97,8 @@
 }
 .mp-history-meta {
   font-size: 0.75rem;
-  color: var(--color-text-tertiary, #8b9aa8);
+  line-height: 1.45;
+  color: var(--color-text-secondary, #637587);
 }
 .mp-history-note {
   margin: 6px 0 0;
@@ -110,7 +112,7 @@
   display: none;
 }
 .mp-cand-title {
-  margin: 6px 0 6px;
+  margin: 8px 0 6px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text-secondary, #637587);
@@ -129,9 +131,9 @@
   gap: 2px;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--color-line, #e5edf4);
+  border: 1px solid var(--color-border, #dce6ee);
   border-radius: 10px;
-  background: #fff;
+  background: var(--color-card, #fff);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -146,33 +148,107 @@
 }
 
 /* 报告页：周边 500 米内关联小区 */
+.pa-view .pa-location-card {
+  margin-top: 16px;
+}
+.photo-risk-report .pa-location-card {
+  margin: 12px 0 0;
+  width: 100%;
+}
+.pa-spatial {
+  margin-top: 16px;
+}
+.pa-view .pa-spatial {
+  margin-top: 6px;
+  padding-top: 16px;
+}
+.community-redesign .pa-spatial,
+.photo-risk-report .pa-spatial {
+  margin: 14px 0 16px;
+  padding: 14px;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 16px;
+  background: var(--color-card, #fff);
+  box-shadow: var(--shadow-card, 0 3px 14px rgba(35, 79, 102, 0.035));
+}
+.community-redesign .pa-spatial .pa-section-title,
+.photo-risk-report .pa-spatial .pa-section-title {
+  margin: 0;
+  font-size: 1.0625rem;
+}
 .pa-spatial-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
 .pa-spatial-list li {
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 14px;
+  background: var(--color-card, #fff);
+  box-shadow: var(--shadow-card, 0 3px 14px rgba(35, 79, 102, 0.035));
+  overflow: hidden;
+}
+.pa-spatial-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.pa-spatial-item:hover {
+  background: var(--color-input, #f4f8fb);
+}
+.pa-spatial-static {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-line, #e5edf4);
-  border-radius: 12px;
-  background: var(--color-card, #fff);
+  padding: 12px 14px;
+}
+.pa-spatial-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .pa-spatial-list strong {
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 650;
+  color: var(--color-text, #172a3a);
 }
 .pa-spatial-meta {
   font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary, #637587);
+}
+.pa-spatial-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary, #637587);
+}
+.pa-spatial-arrow {
+  flex: 0 0 auto;
   color: var(--color-text-tertiary, #8b9aa8);
 }
+.pa-spatial-arrow svg {
+  width: 16px;
+  height: 16px;
+}
 .pa-spatial-note {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 0.8125rem;
   line-height: 1.6;
   color: var(--color-text-secondary, #637587);
@@ -180,7 +256,60 @@
 .pa-spatial .pa-section-title {
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: 6px;
+}
+
+/* 小区查询页：500 米位置召回 */
+.loc-spatial {
+  margin-top: 20px;
+}
+.loc-spatial-badge {
+  align-self: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-brand-light, #e3eff5);
+  color: var(--color-brand-dark, #24566f);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.loc-spatial-note {
+  margin: 0 0 10px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--color-text-secondary, #637587);
+}
+.loc-spatial-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--color-text-secondary, #637587);
+}
+
+/* 照片标签弹窗：弱信号 / 定位失败引导按钮 */
+.jt-guidance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.jt-guidance-btn {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 10px;
+  background: var(--color-card, #fff);
+  color: var(--color-brand-dark, #24566f);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.jt-guidance-btn.is-primary {
+  border-color: var(--color-brand, #356f89);
+  background: var(--color-brand, #356f89);
+  color: #fff;
 }
 .mp-search-icon {
   color: var(--color-text-tertiary, #8b9aa8);
@@ -210,7 +339,7 @@
 .mp-body {
   position: relative;
   flex: 1 1 auto;
-  min-height: 240px;
+  min-height: 180px;
   overflow: hidden;
 }
 .mp-canvas {
@@ -237,17 +366,20 @@
 }
 .mp-tip {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 74px;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
   margin: 0;
-  padding: 7px 12px;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(23, 42, 58, 0.74);
+  background: rgba(23, 42, 58, 0.78);
   color: #fff;
   font-size: 0.75rem;
   line-height: 1.5;
   text-align: center;
+  box-shadow: 0 3px 10px rgba(23, 42, 58, 0.18);
 }
 .mp-tip[hidden] {
   display: none;
@@ -278,6 +410,9 @@
 
 .mp-sheet {
   flex: 0 0 auto;
+  max-height: 54dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   background: var(--color-card, #fff);
   border-radius: 18px 18px 0 0;
@@ -367,9 +502,9 @@
   background: rgba(23, 42, 58, 0.5);
 }
 .mv-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   background: var(--color-card, #fff);
@@ -377,6 +512,7 @@
 .mv-head h2 {
   margin: 0;
   font-size: 1rem;
+  text-align: center;
 }
 .mv-body {
   position: relative;
@@ -421,4 +557,211 @@
   background: var(--color-high, #c74646);
   border: 3px solid #fff;
   box-shadow: 0 2px 6px rgba(23, 42, 58, 0.35);
+}
+
+/* 小区查询页：右上角前置地理筛选 + 浏览器风格搜索下拉 */
+.top.location-header {
+  grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr);
+}
+.top.location-header .page-back {
+  justify-self: start;
+}
+.loc-header-filter {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 124px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 999px;
+  background: var(--color-card, #fff);
+  color: var(--color-brand-dark, #24566f);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-soft, 0 2px 6px rgba(35, 79, 102, 0.04));
+}
+.loc-header-filter.is-active {
+  border-color: var(--color-brand-secondary, #75a9bf);
+  background: var(--color-brand-light, #e3eff5);
+}
+.loc-header-filter svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: var(--color-brand, #356f89);
+}
+.loc-header-filter span:not(.loc-caret) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.loc-caret {
+  font-size: 0.75rem;
+  color: var(--color-brand, #356f89);
+}
+.loc-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.loc-filter-head h3 {
+  margin: 0;
+}
+.loc-filter-reset {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  color: var(--color-brand, #356f89);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.loc-search-wrap {
+  position: relative;
+  z-index: 20;
+}
+.loc-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(360px, 54dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 14px;
+  background: var(--color-card, #fff);
+  box-shadow: 0 12px 30px rgba(23, 42, 58, 0.14);
+}
+.loc-dropdown[hidden] {
+  display: none;
+}
+.loc-dd-group + .loc-dd-group {
+  border-top: 1px solid var(--color-border, #dce6ee);
+}
+.loc-dd-label {
+  margin: 0;
+  padding: 9px 14px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+.loc-dd-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text, #172a3a);
+  text-align: left;
+}
+.loc-dd-item:hover,
+.loc-dd-item:focus-visible {
+  background: var(--color-input, #f4f8fb);
+}
+.loc-dd-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
+.loc-dd-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.loc-dd-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.loc-dd-copy strong {
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loc-dd-copy small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary, #637587);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loc-dd-foot {
+  border-top: 1px solid var(--color-border, #dce6ee);
+  padding: 6px 14px;
+  background: var(--color-input, #f4f8fb);
+}
+.loc-dd-clear {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--color-brand, #356f89);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.loc-dd-empty {
+  padding: 14px;
+  text-align: center;
+}
+.loc-dd-empty p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary, #637587);
+}
+.loc-dd-all {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 999px;
+  background: var(--color-brand-light, #e3eff5);
+  color: var(--color-brand-dark, #24566f);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.loc-dd-title,
+.loc-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.loc-dd-title strong,
+.loc-title-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loc-hl {
+  background: rgba(53, 111, 137, 0.16);
+  color: var(--color-brand-dark, #24566f);
+  border-radius: 3px;
+  padding: 0 1px;
+  font-weight: 700;
+}
+.loc-fuzzy-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-input, #f0f5f8);
+  color: var(--color-text-secondary, #5c7082);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
 }

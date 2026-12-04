@@ -127,3 +127,18 @@ test("距离文案：四档口径", () => {
   assert.equal(formatDistance(Number.NaN), "距离未知");
   assert.equal(formatDistance(-5), "距离未知");
 });
+
+test("getAnchor 按 recordId 取首选锚点：优先 entity > address > member，且 verified > matched", () => {
+  const index = createSpatialIndex([
+    anchor({ recordId: "SH018", kind: "member", confidence: "verified", lng: 121.52, lat: 31.24 }),
+    anchor({ recordId: "SH018", kind: "entity", confidence: "matched", lng: 121.51, lat: 31.23 }),
+    anchor({ recordId: "SH018", kind: "entity", confidence: "verified", lng: 121.50, lat: 31.22 }),
+  ]);
+  const hit = index.getAnchor("SH018");
+  assert.ok(hit);
+  assert.equal(hit.kind, "entity");
+  assert.equal(hit.confidence, "verified");
+  assert.equal(hit.lng, 121.50);
+  assert.equal(index.getAnchor("NOT_EXIST"), null);
+  assert.equal(EMPTY_SPATIAL_INDEX.getAnchor("SH018"), null);
+});

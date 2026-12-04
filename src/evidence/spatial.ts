@@ -55,6 +55,8 @@ export interface SpatialIndex {
   /** 可用锚点数量（已剔除非法坐标与非法枚举） */
   readonly size: number;
   findNearby(query: SpatialQuery): SpatialMatch[];
+  /** 按 recordId 取首选锚点（优先 entity > address > member，且 verified > matched） */
+  getAnchor(recordId: string): SpatialAnchor | null;
 }
 
 export const DEFAULT_RADIUS_M = 500;
@@ -117,6 +119,16 @@ function normalizeCity(value: string | undefined): string {
   return (value ?? "").replace(/\s+/gu, "").replace(/市$/u, "");
 }
 
+const KIND_PRIORITY: Readonly<Record<AnchorKind, number>> = {
+  entity: 3,
+  address: 2,
+  member: 1,
+};
+
+function anchorScore(anchor: SpatialAnchor): number {
+  return KIND_PRIORITY[anchor.kind] * 10 + (anchor.confidence === "verified" ? 1 : 0);
+}
+
 /**
  * 建立空间索引。非法锚点（越界坐标、未知 kind/confidence、缺 recordId）在构建期剔除，
  * 而不是在查询时抛错——构建期产物可能由外部脚本生成，必须在入口处收口。
@@ -128,8 +140,20 @@ export function createSpatialIndex(anchors: readonly SpatialAnchor[]): SpatialIn
     && KINDS.includes(anchor.kind)
     && CONFIDENCES.includes(anchor.confidence));
 
+  const primaryById = new Map<string, SpatialAnchor>();
+  for (const anchor of usable) {
+    const previous = primaryById.get(anchor.recordId);
+    if (!previous || anchorScore(anchor) > anchorScore(previous)) {
+      primaryById.set(anchor.recordId, anchor);
+    }
+  }
+
   return {
     size: usable.length,
+    getAnchor(recordId: string): SpatialAnchor | null {
+      if (typeof recordId !== "string" || !recordId) return null;
+      return primaryById.get(recordId) ?? null;
+    },
     findNearby(query: SpatialQuery): SpatialMatch[] {
       if (!isValidPoint(query)) return [];
       const radius = isFiniteNumber(query.radiusM) && query.radiusM > 0 ? query.radiusM : DEFAULT_RADIUS_M;

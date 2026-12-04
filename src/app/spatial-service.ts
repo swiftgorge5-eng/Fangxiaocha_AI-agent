@@ -10,8 +10,14 @@
  * 为什么用同步接口：报告页是模板字符串一次性渲染的，不能 await。索引在启动时就
  * 预热，用户点开报告时通常已经就绪；没就绪就先渲染占位，onChange 再补一次。
  */
-import { formatDistance, type SpatialMatch, type SpatialQuery } from "../evidence/spatial.ts";
-import { findNearbySync, onSpatialReady, primeSpatial, spatialSnapshot } from "../evidence/spatial-runtime.ts";
+import { formatDistance, type SpatialAnchor, type SpatialMatch, type SpatialQuery } from "../evidence/spatial.ts";
+import {
+  findNearbySync,
+  getAnchorSync,
+  onSpatialReady,
+  primeSpatial,
+  spatialSnapshot,
+} from "../evidence/spatial-runtime.ts";
 
 export type SpatialStatus = "loading" | "ready" | "unavailable";
 
@@ -23,6 +29,8 @@ export interface SpatialService {
   ready(): Promise<boolean>;
   /** 同步召回；未就绪时返回空数组 */
   nearby(query: SpatialQuery): SpatialMatch[];
+  /** 按 recordId 读取本地坐标库里的首选锚点（供地图回看秒开、0 额外请求） */
+  locateRecord(recordId: string): SpatialAnchor | null;
   /** 距离文案统一走这里，避免各处自定义格式 */
   format(meters: number): string;
   /** 索引就绪后回调；返回取消订阅 */
@@ -41,6 +49,7 @@ export function installSpatialService(): SpatialService {
     status: () => state,
     ready: async () => Boolean(await first),
     nearby: (query) => findNearbySync(query),
+    locateRecord: (recordId) => getAnchorSync(recordId),
     format: (meters) => formatDistance(meters),
     onChange: (listener) => onSpatialReady(listener),
   };

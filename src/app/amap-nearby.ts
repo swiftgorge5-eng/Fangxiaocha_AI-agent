@@ -3,7 +3,7 @@
  *
  * 只保留看起来是小区、带距离的点；商场、写字楼、门牌号一律丢掉。
  */
-import type { AmapNamespace, NearbyPoi } from "../ui/map/amap.ts";
+import type { AmapNamespace, AmapPlaceSearch, NearbyPoi } from "../ui/map/amap.ts";
 import { cleanName, isResidentialPoi, type ResidentialPoi } from "../ui/map/reverse.ts";
 
 export interface NearbyCommunityHit {
@@ -32,8 +32,9 @@ export function searchNearbyCommunities(
   center: [number, number],
   radius = 1_500,
   limit = 5,
+  existingSearcher?: AmapPlaceSearch | null,
 ): Promise<NearbyCommunityHit[]> {
-  const search = new namespace.PlaceSearch({ type: "住宅区", pageSize: 20, extensions: "base" });
+  const search = existingSearcher ?? new namespace.PlaceSearch({ type: "住宅区", pageSize: 20, extensions: "base" });
   return new Promise((resolve) => {
     let settled = false;
     const finish = (items: NearbyCommunityHit[]) => {

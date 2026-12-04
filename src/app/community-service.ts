@@ -51,7 +51,10 @@ export function toAmapPosition(namespace: AmapNamespace, sample: PositionSample)
 
 async function nearby(signal?: AbortSignal): Promise<NearbyCommunity[]> {
   const namespace = await loadAmap();
-  const { samples, errorCode } = await collectPosition({ maxSamples: 3, maxWaitMs: 3_500 }, signal);
+  const { samples, errorCode } = await collectPosition(
+    { maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true },
+    signal,
+  );
   if (samples.length === 0) {
     const error = new Error(errorCode === 1 ? "浏览器拒绝了定位权限" : "拿不到当前位置");
     (error as Error & { code?: number }).code = errorCode;

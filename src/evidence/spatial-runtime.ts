@@ -10,7 +10,13 @@
  * 界面据此整块隐藏——空间关联不能把报告页带崩。
  */
 import { loadCoords, resetCoordsCache } from "./coords.ts";
-import { EMPTY_SPATIAL_INDEX, type SpatialIndex, type SpatialMatch, type SpatialQuery } from "./spatial.ts";
+import {
+  EMPTY_SPATIAL_INDEX,
+  type SpatialAnchor,
+  type SpatialIndex,
+  type SpatialMatch,
+  type SpatialQuery,
+} from "./spatial.ts";
 
 let snapshot: SpatialIndex | null = null;
 let attempt: Promise<SpatialIndex | null> | null = null;
@@ -46,6 +52,11 @@ export function spatialSnapshot(): SpatialIndex | null {
 /** 同步召回；索引未就绪时返回空数组（不是报错）。 */
 export function findNearbySync(query: SpatialQuery): SpatialMatch[] {
   return (snapshot ?? EMPTY_SPATIAL_INDEX).findNearby(query);
+}
+
+/** 按 recordId 同步查询本地坐标库中的首选锚点；未就绪或未收录时返回 null。 */
+export function getAnchorSync(recordId: string): SpatialAnchor | null {
+  return (snapshot ?? EMPTY_SPATIAL_INDEX).getAnchor(recordId);
 }
 
 /** 订阅"索引就绪"事件；返回取消订阅函数。 */

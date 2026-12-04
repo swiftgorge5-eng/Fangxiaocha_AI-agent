@@ -7,10 +7,12 @@
  *   window.HomeSafeCommunityService -> src/app/community-service.ts
  *   window.HomeSafeLocationPicker   -> src/app/location-picker.ts
  *   window.HomeSafeSpatial          -> src/app/spatial-service.ts（坐标库空间关联）
+ *   window.HomeSafeFuzzySearch      -> src/app/fuzzy-search-service.ts（小区名称模糊搜索）
  */
 import "./app/app.css";
 import "./app/location-picker.css";
 import { installCommunityService } from "./app/community-service.ts";
+import { installFuzzySearchService } from "./app/fuzzy-search-service.ts";
 import { installLocationPicker } from "./app/location-picker.ts";
 import { installPhotoService } from "./app/photo-service.ts";
 import { installSpatialService } from "./app/spatial-service.ts";
@@ -18,6 +20,7 @@ import { installSpatialService } from "./app/spatial-service.ts";
 installPhotoService();
 installCommunityService();
 installLocationPicker();
+installFuzzySearchService();
 // 空间索引启动即预热：报告页渲染时是同步读取，等用户点开时通常已经就绪。
 installSpatialService();
 

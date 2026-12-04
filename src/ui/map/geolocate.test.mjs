@@ -145,9 +145,11 @@ test("已经足够准就提前收工，不硬等三个样本", async () => {
 
 test("精细阶段拿不到时，coarseFallback 会用粗定位再试一次", async () => {
   let calls = 0;
+  const highAccuracyFlags = [];
   const fake = {
-    watchPosition(success) {
+    watchPosition(success, _error, options) {
       calls += 1;
+      highAccuracyFlags.push(options?.enableHighAccuracy);
       if (calls === 1) return 1; // 第一阶段：浏览器一直不回调，只能等超时
       success({ coords: { longitude: 121.4, latitude: 31.2, accuracy: 300 } });
       return 2;
@@ -156,6 +158,7 @@ test("精细阶段拿不到时，coarseFallback 会用粗定位再试一次", as
   };
   const result = await collectPosition({ maxWaitMs: 20, coarseFallback: true, coarseWaitMs: 20 }, undefined, fake);
   assert.equal(calls, 2);
+  assert.deepEqual(highAccuracyFlags, [true, false]);
   assert.equal(result.samples.length, 1);
   assert.equal(result.phase, "coarse");
   assert.equal(result.quality, "poor");

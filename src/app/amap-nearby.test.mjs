@@ -85,3 +85,22 @@ test("距离缺失时排在最后，且不会变成 NaN", async () => {
   assert.deepEqual(hits.map((hit) => hit.name), ["有距离小区", "无距离小区"]);
   assert.equal(hits[1].distance, undefined);
 });
+
+test("传入 existingSearcher 时直接复用，不再重复构造 PlaceSearch", async () => {
+  let constructed = 0;
+  const ns = {
+    PlaceSearch: class {
+      constructor() {
+        constructed += 1;
+      }
+      searchNearBy(_kw, _center, _radius, cb) {
+        cb("complete", { poiList: { pois: [] } });
+      }
+    },
+  };
+  const shared = new ns.PlaceSearch();
+  assert.equal(constructed, 1);
+  await searchNearbyCommunities(ns, CENTER, 300, 5, shared);
+  await searchNearbyCommunities(ns, CENTER, 300, 5, shared);
+  assert.equal(constructed, 1);
+});

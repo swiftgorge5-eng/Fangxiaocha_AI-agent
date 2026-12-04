@@ -3,7 +3,14 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findNearbySync, onSpatialReady, primeSpatial, resetSpatialForTest, spatialSnapshot } from "./spatial-runtime.ts";
+import {
+  findNearbySync,
+  getAnchorSync,
+  onSpatialReady,
+  primeSpatial,
+  resetSpatialForTest,
+  spatialSnapshot,
+} from "./spatial-runtime.ts";
 
 const ARTIFACT = {
   schema: "community-coords/v1",
@@ -56,6 +63,11 @@ test("加载成功：快照可用、同步召回拿到记录、订阅者只回�
     assert.equal(matches.length, 1);
     assert.equal(matches[0].recordId, "SH016");
     assert.equal(matches[0].communityName, "浦江颐城尚院");
+
+    const direct = getAnchorSync("SH016");
+    assert.ok(direct);
+    assert.equal(direct.lng, 121.5012);
+    assert.equal(getAnchorSync("SH9999"), null);
   } finally {
     stub.restore();
   }

@@ -58,8 +58,10 @@ async function locate(client, request) {
  */
 async function validate(client, meta, candidate, point) {
   const regeo = await client.regeo({ lng: point.lng, lat: point.lat });
-  const districtMatch = normalizeDistrict(regeo.district) === normalizeDistrict(meta.district)
-    || normalizeDistrict(regeo.district).includes(normalizeDistrict(meta.district));
+  const expectedDistrict = normalizeDistrict(meta.district);
+  const actualDistrict = normalizeDistrict(regeo.district);
+  const districtMatch = Boolean(expectedDistrict && actualDistrict)
+    && (actualDistrict === expectedDistrict || actualDistrict.includes(expectedDistrict));
 
   if (!districtMatch) {
     return { confidence: "rejected", reason: `区县不符：${regeo.district || "未知"} ≠ ${meta.district}` };
@@ -84,8 +86,13 @@ async function resolveRecord(client, record) {
   const tried = [];
   const anchors = [];
   let lastError = null;
+  let lastStrategy = "";
+
+  const seenMembers = new Set();
 
   for (const candidate of queryCandidates(meta)) {
+    // 联合项目每个成员最多取一个锚点，避免同一成员反复命中浪费额度。
+    if (candidate.kind === "member" && seenMembers.has(candidate.label)) continue;
     try {
       const points = await locate(client, candidate.request);
       for (const point of points.slice(0, 3)) {
@@ -113,8 +120,13 @@ async function resolveRecord(client, record) {
         if (candidate.kind === "member" && candidate.label !== meta.entity_name) anchor.label = candidate.label;
         const duplicated = anchors.some((item) => item.kind === anchor.kind && item.lng === anchor.lng && item.lat === anchor.lat);
         if (!duplicated) anchors.push(anchor);
+        lastStrategy = lastStrategy || candidate.strategy;
 
-        // 命中原名/别名就算完成，不再继续花额度试后面的策略。
+        if (candidate.kind === "member") {
+          seenMembers.add(candidate.label);
+          break;
+        }
+        // 本体策略命中原名/别名就算完成，不再继续花额度试后面的策略。
         if (verdict.confidence === "verified") {
           return { status: "resolved", anchors, tried, strategy: candidate.strategy };
         }
@@ -130,6 +142,7 @@ async function resolveRecord(client, record) {
     status: anchors.length > 0 ? "resolved" : "unresolved",
     anchors,
     tried,
+    ...(lastStrategy ? { strategy: lastStrategy } : {}),
     reason: anchors.length > 0 ? "" : (lastError ? "REQUEST_FAILED" : "NO_MATCH"),
   };
 }

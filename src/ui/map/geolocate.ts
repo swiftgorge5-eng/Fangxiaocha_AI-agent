@@ -31,6 +31,8 @@ export interface CollectOptions {
   coarseThresholdM?: number;
   /** 兜底阶段最长等待（毫秒），默认 2000 */
   coarseWaitMs?: number;
+  /** 是否开启高精度 GPS；粗定位兜底时显式传 false（WiFi/基站量级） */
+  enableHighAccuracy?: boolean;
 }
 
 export const MIN_SAMPLES = 1;
@@ -184,7 +186,7 @@ function collectOnce(
           errorCode = error?.code;
           finish();
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: maxWaitMs },
+        { enableHighAccuracy: options.enableHighAccuracy ?? true, maximumAge: 0, timeout: maxWaitMs },
       );
       // 极端情况下浏览器同步回调并提前结束，此时 watchId 刚拿到，需要补一次清理。
       if (finished && watchId !== null) {
@@ -236,8 +238,9 @@ export async function collectPosition(
     const coarse = await collectOnce({
       maxSamples: 1,
       maxWaitMs: options.coarseWaitMs ?? DEFAULT_COARSE_WAIT_MS,
-      // 兜底阶段只要有一个样本就收工，不再按精度提前结束
+      // 兜底阶段只要有一个样本就收工，不再按精度提前结束，并切到 WiFi/基站粗定位。
       earlyStopAccuracyM: 0,
+      enableHighAccuracy: false,
     }, signal, source);
     if (coarse.samples.length > 0) {
       samples = coarse.samples;

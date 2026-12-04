@@ -148,12 +148,13 @@ export const AMAP_MISSING_KEY = "尚未配置高德地图 Key";
 
 /**
  * 读取 Vite 注入的环境变量。
- * `import.meta.env` 在非 Vite 运行时（例如 node:test）是 undefined，
- * 这里必须防御一下——否则会抛 TypeError，而不是返回空 Key 让调用方给友好提示。
+ * 必须写静态属性访问（`import.meta.env.VITE_AMAP_KEY`），否则 Vite 构建期不会做静态替换，
+ * 打包后（preview / gh-pages）会一直读到 undefined；同时判空 `import.meta.env` 兼容 node:test。
  */
 function envValue(name: "VITE_AMAP_KEY" | "VITE_AMAP_SECURITY"): string {
-  const meta = import.meta as unknown as { env?: Record<string, unknown> };
-  const value = meta.env?.[name];
+  const value: unknown = name === "VITE_AMAP_KEY"
+    ? (import.meta.env ? import.meta.env.VITE_AMAP_KEY : "")
+    : (import.meta.env ? import.meta.env.VITE_AMAP_SECURITY : "");
   return typeof value === "string" ? value.trim() : "";
 }
 
