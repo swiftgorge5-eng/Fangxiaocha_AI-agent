@@ -558,20 +558,10 @@ function searchResults(){
   return '<div class="progress" role="status"><div class="row"><span class="spinner"></span>正在匹配小区名称…</div></div>';
  }
  if(!state.searched){
-  const cityTag=escapeHtml((state.city||'上海').replace(/市$/u,'')||'上海');
-  const pool=(state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict):corpusGroups)
-   .slice()
-   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
-  const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'全部已收录小区';
-  const cards=pool.map(group=>`<button class="loc-card" data-candidate-key="${escapeHtml(group.key)}">
-   <span class="loc-building">${icon('house')}</span>
-   <span class="loc-label"><span class="loc-title-row"><strong>${escapeHtml(group.name)}</strong></span><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
-   <span class="loc-card-side"><span>${group.records.length} 条历史记录</span>${icon('arrow')}</span>
-  </button>`).join('');
-  return `<div class="loc-section">
-   <h2 aria-live="polite">${title} <span>${pool.length}</span></h2>
-   <button class="loc-filter-trigger" id="district-filter-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel">${cityTag} · ${escapeHtml(state.searchDistrict||'全部区')} <span aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>
-  </div><div class="loc-results">${cards}</div>`;
+  const pool=state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict).slice(0,6):null;
+  const chips=pool?pool.map(g=>g.name):['中远两湾城','浦江颐城尚院','荻泾花园'];
+  const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'从已收录的小区开始';
+  return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>`;
  }
  const spatialBlock=searchSpatialSection();
  const cards = state.results.flatMap((group,index)=>{
