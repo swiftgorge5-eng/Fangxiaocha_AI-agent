@@ -275,7 +275,7 @@ const PINYIN_OVERRIDES: Readonly<Record<string, string>> = {
   楼: "lou", 晶: "jing", 都: "du", 会: "hui", 广: "guang", 场: "chang",
   大: "da", 心: "xin", 公: "gong", 小: "xiao", 佳: "jia", 名: "ming",
   国: "guo", 际: "ji", 社: "she", 朝: "chao", 陆: "lu", 嘴: "zui",
-  陆家: "lu", 陆地: "lu", 泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing",
+  泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing",
   玺: "xi", 玥: "yue", 宸: "chen", 珺: "jun", 瀚: "han", 澜: "lan",
 };
 
