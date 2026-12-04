@@ -1,0 +1,751 @@
+/**
+ * 小区名称模糊搜索引擎（严格遵循 community_fuzzy_search_PRD.md）。
+ *
+ * 设计要点：
+ * 1. 纯 TypeScript、零第三方运行时依赖，可在浏览器与 Node 24 下直接运行。
+ * 2. 查询预处理：去首尾/内部空格与特殊符号、NFKC 全半角统一、英文小写，绝不改动原始标准名。
+ * 3. 六路召回（按唯一小区 ID 去重并取最高分，严禁叠加）：
+ *    - 100: 标准名精确匹配 (exact)
+ *    -  95: 别名/联合项目成员精确匹配 (alias)
+ *    -  85: 常见形近/通用字匹配 (similar_char，仅用于召回排序，绝不合并不同小区)
+ *    -  80: 包含匹配 (contains)
+ *    -  75: 编辑距离 <= 1（词长 >= 3）(edit_distance_1)
+ *    -  70: 拼音全拼 / 同音字匹配 (pinyin_full)
+ *    -  60: 编辑距离 <= 2（词长 >= 6）(edit_distance_2)
+ *    -  50: 拼音首字母匹配 (pinyin_initials)
+ * 4. 城市 / 行政区为硬过滤条件，绝不跨区泄露。
+ */
+
+export interface CommunityEntry {
+  id: string;
+  name: string;
+  city?: string;
+  district?: string;
+  address?: string;
+  aliases?: string[];
+  members?: string[];
+}
+
+export type FuzzyMatchReason =
+  | "exact"
+  | "alias"
+  | "similar_char"
+  | "contains"
+  | "edit_distance_1"
+  | "pinyin_full"
+  | "edit_distance_2"
+  | "pinyin_initials";
+
+export interface FuzzySearchMatch<T extends CommunityEntry = CommunityEntry> {
+  entry: T;
+  score: number;
+  reason: FuzzyMatchReason;
+  matchedText: string;
+  charSimilarity: number;
+}
+
+export interface FuzzySearchOptions {
+  city?: string;
+  district?: string;
+  limit?: number;
+}
+
+export interface PinyinResult {
+  full: string;
+  initials: string;
+  syllables: string[];
+}
+
+export interface NormalizedTerm {
+  raw: string;
+  normalized: string;
+  canonical: string;
+  hasCjk: boolean;
+  isLatinOnly: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// 1. 常见形近字 / 易混通用字映射（仅用于召回与排序，不修改、不合并原始小区）
+// ---------------------------------------------------------------------------
+
+const SIMILAR_CHAR_GROUPS: readonly string[] = [
+  "苑园院原",
+  "台臺",
+  "汇滙匯",
+  "湾灣",
+  "里裡裏",
+  "阁閣",
+  "轩軒",
+  "景境璟",
+  "庭廷亭",
+  "佳嘉家",
+  "豪浩昊",
+  "铭名明茗",
+  "华華桦",
+  "悦阅越",
+  "锦金津",
+  "府福富",
+  "城诚成",
+  "欣馨新鑫",
+  "尚上",
+  "怡颐宜逸",
+  "郡君俊",
+  "翠萃",
+];
+
+const SIMILAR_CHAR_MAP = new Map<string, string>();
+for (const group of SIMILAR_CHAR_GROUPS) {
+  const chars = [...group];
+  const canonical = chars[0];
+  for (const ch of chars) {
+    SIMILAR_CHAR_MAP.set(ch, canonical);
+  }
+}
+
+export function canonicalizeSimilarChars(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    out += SIMILAR_CHAR_MAP.get(ch) ?? ch;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 2. 查询词预处理（PRD §4.1）
+// ---------------------------------------------------------------------------
+
+const CJK_RE = /[\u4e00-\u9fff]/u;
+const LATIN_ONLY_RE = /^[a-z0-9]+$/u;
+const HAS_LETTER_RE = /[a-z]/u;
+
+export function normalizeSearchTerm(input: string): NormalizedTerm {
+  const raw = String(input ?? "").trim();
+  // NFKC 全半角统一 + 英文小写 + 仅保留汉字、英文字母与数字
+  const normalized = raw
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\u4e00-\u9fffa-z0-9]/gu, "");
+  const canonical = canonicalizeSimilarChars(normalized);
+  const hasCjk = CJK_RE.test(normalized);
+  const isLatinOnly =
+    normalized.length > 0 &&
+    !hasCjk &&
+    LATIN_ONLY_RE.test(normalized) &&
+    HAS_LETTER_RE.test(normalized);
+  return { raw, normalized, canonical, hasCjk, isLatinOnly };
+}
+
+function normalizeCity(city?: string): string {
+  return String(city ?? "")
+    .normalize("NFKC")
+    .replace(/\s+/gu, "")
+    .replace(/市$/u, "")
+    .toLowerCase();
+}
+
+function normalizeDistrict(district?: string): string {
+  const cleaned = String(district ?? "")
+    .normalize("NFKC")
+    .replace(/\s+/gu, "");
+  return cleaned || "区属未注明";
+}
+
+// ---------------------------------------------------------------------------
+// 3. 轻量级中文转拼音（Intl.Collator zh-CN 音节边界表 + 常见地名/小区多音字修正）
+// ---------------------------------------------------------------------------
+
+// 按 zh-CN 拼音序排列的普通话音节边界表（每个音节对应其首字）
+const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
+  ["a", "阿"], ["ai", "哎"], ["an", "安"], ["ang", "肮"], ["ao", "凹"],
+  ["ba", "八"], ["bai", "掰"], ["ban", "扳"], ["bang", "邦"], ["bao", "包"],
+  ["bei", "杯"], ["ben", "奔"], ["beng", "崩"], ["bi", "逼"], ["bian", "边"],
+  ["biao", "标"], ["bie", "憋"], ["bin", "宾"], ["bing", "冰"], ["bo", "拨"],
+  ["bu", "逋"],
+  ["ca", "擦"], ["cai", "猜"], ["can", "餐"], ["cang", "仓"], ["cao", "操"],
+  ["ce", "册"], ["cen", "参"], ["ceng", "曾"], ["cha", "叉"], ["chai", "拆"],
+  ["chan", "搀"], ["chang", "昌"], ["chao", "抄"], ["che", "车"], ["chen", "尘"],
+  ["cheng", "撑"], ["chi", "吃"], ["chong", "充"], ["chou", "抽"], ["chu", "初"],
+  ["chuai", "揣"], ["chuan", "川"], ["chuang", "窗"], ["chui", "吹"], ["chun", "春"],
+  ["chuo", "戳"], ["ci", "疵"], ["cong", "聪"], ["cou", "凑"], ["cu", "粗"],
+  ["cuan", "汆"], ["cui", "崔"], ["cun", "村"], ["cuo", "搓"],
+  ["da", "搭"], ["dai", "呆"], ["dan", "丹"], ["dang", "当"], ["dao", "刀"],
+  ["de", "得"], ["dei", "得"], ["deng", "登"], ["di", "低"], ["dian", "颠"],
+  ["diao", "刁"], ["die", "爹"], ["ding", "丁"], ["diu", "丢"], ["dong", "东"],
+  ["dou", "都"], ["du", "督"], ["duan", "端"], ["dui", "堆"], ["dun", "敦"],
+  ["duo", "多"],
+  ["e", "鹅"], ["en", "恩"], ["er", "儿"],
+  ["fa", "发"], ["fan", "帆"], ["fang", "方"], ["fei", "飞"], ["fen", "分"],
+  ["feng", "风"], ["fo", "佛"], ["fou", "否"], ["fu", "夫"],
+  ["ga", "嘎"], ["gai", "该"], ["gan", "干"], ["gang", "刚"], ["gao", "高"],
+  ["ge", "哥"], ["gei", "给"], ["gen", "根"], ["geng", "更"], ["gong", "工"],
+  ["gou", "勾"], ["gu", "姑"], ["gua", "瓜"], ["guai", "乖"], ["guan", "关"],
+  ["guang", "光"], ["gui", "归"], ["gun", "滚"], ["guo", "锅"],
+  ["ha", "哈"], ["hai", "嗨"], ["han", "酣"], ["hang", "夯"], ["hao", "蒿"],
+  ["he", "喝"], ["hei", "黑"], ["hen", "痕"], ["heng", "哼"], ["hong", "轰"],
+  ["hou", "侯"], ["hu", "呼"], ["hua", "花"], ["huai", "怀"], ["huan", "欢"],
+  ["huang", "荒"], ["hui", "灰"], ["hun", "昏"], ["huo", "豁"],
+  ["ji", "鸡"], ["jia", "加"], ["jian", "尖"], ["jiang", "江"], ["jiao", "交"],
+  ["jie", "阶"], ["jin", "斤"], ["jing", "京"], ["jiong", "窘"], ["jiu", "纠"],
+  ["ju", "居"], ["juan", "捐"], ["jue", "决"], ["jun", "军"],
+  ["ka", "咖"], ["kai", "开"], ["kan", "刊"], ["kang", "康"], ["kao", "尻"],
+  ["ke", "科"], ["ken", "肯"], ["keng", "坑"], ["kong", "空"], ["kou", "抠"],
+  ["ku", "枯"], ["kua", "夸"], ["kuai", "蒯"], ["kuan", "宽"], ["kuang", "框"],
+  ["kui", "亏"], ["kun", "昆"], ["kuo", "扩"],
+  ["la", "拉"], ["lai", "来"], ["lan", "兰"], ["lang", "郎"], ["lao", "捞"],
+  ["le", "乐"], ["lei", "雷"], ["leng", "棱"], ["li", "哩"], ["lia", "俩"],
+  ["lian", "联"], ["liang", "良"], ["liao", "撩"], ["lie", "列"], ["lin", "林"],
+  ["ling", "拎"], ["liu", "溜"], ["long", "龙"], ["lou", "楼"], ["lu", "卢"],
+  ["lv", "驴"], ["luan", "峦"], ["lue", "略"], ["lun", "抡"], ["luo", "罗"],
+  ["ma", "妈"], ["mai", "埋"], ["man", "蛮"], ["mang", "忙"], ["mao", "猫"],
+  ["me", "么"], ["mei", "眉"], ["men", "门"], ["meng", "蒙"], ["mi", "咪"],
+  ["mian", "眠"], ["miao", "苗"], ["mie", "咩"], ["min", "民"], ["ming", "名"],
+  ["miu", "谬"], ["mo", "摸"], ["mou", "谋"], ["mu", "模"],
+  ["na", "拿"], ["nai", "乃"], ["nan", "男"], ["nang", "囊"], ["nao", "挠"],
+  ["ne", "呢"], ["nei", "内"], ["nen", "嫩"], ["neng", "能"], ["ni", "妮"],
+  ["nian", "年"], ["niang", "娘"], ["niao", "鸟"], ["nie", "捏"], ["nin", "您"],
+  ["ning", "宁"], ["niu", "牛"], ["nong", "农"], ["nu", "奴"], ["nv", "女"],
+  ["nuan", "暖"], ["nue", "虐"], ["nuo", "挪"],
+  ["o", "哦"], ["ou", "欧"],
+  ["pa", "趴"], ["pai", "拍"], ["pan", "潘"], ["pang", "乓"], ["pao", "抛"],
+  ["pei", "胚"], ["pen", "喷"], ["peng", "烹"], ["pi", "批"], ["pian", "偏"],
+  ["piao", "飘"], ["pie", "撇"], ["pin", "拼"], ["ping", "乒"], ["po", "坡"],
+  ["pou", "剖"], ["pu", "扑"],
+  ["qi", "七"], ["qia", "掐"], ["qian", "千"], ["qiang", "枪"], ["qiao", "敲"],
+  ["qie", "切"], ["qin", "亲"], ["qing", "青"], ["qiong", "穷"], ["qiu", "丘"],
+  ["qu", "区"], ["quan", "圈"], ["que", "缺"], ["qun", "群"],
+  ["ran", "然"], ["rang", "瓤"], ["rao", "饶"], ["re", "惹"], ["ren", "人"],
+  ["reng", "扔"], ["ri", "日"], ["rong", "荣"], ["rou", "柔"], ["ru", "如"],
+  ["ruan", "软"], ["rui", "锐"], ["run", "闰"], ["ruo", "若"],
+  ["sa", "撒"], ["sai", "腮"], ["san", "三"], ["sang", "桑"], ["sao", "骚"],
+  ["se", "色"], ["sen", "森"], ["seng", "僧"], ["sha", "杀"], ["shai", "筛"],
+  ["shan", "山"], ["shang", "伤"], ["shao", "烧"], ["she", "奢"], ["shen", "申"],
+  ["sheng", "升"], ["shi", "诗"], ["shou", "收"], ["shu", "书"], ["shua", "刷"],
+  ["shuai", "衰"], ["shuan", "栓"], ["shuang", "双"], ["shui", "谁"], ["shun", "顺"],
+  ["shuo", "说"], ["si", "丝"], ["song", "松"], ["sou", "搜"], ["su", "苏"],
+  ["suan", "酸"], ["sui", "虽"], ["sun", "孙"], ["suo", "唆"],
+  ["ta", "他"], ["tai", "胎"], ["tan", "坍"], ["tang", "汤"], ["tao", "涛"],
+  ["te", "特"], ["teng", "腾"], ["ti", "梯"], ["tian", "天"], ["tiao", "挑"],
+  ["tie", "贴"], ["ting", "厅"], ["tong", "通"], ["tou", "偷"], ["tu", "凸"],
+  ["tuan", "团"], ["tui", "推"], ["tun", "吞"], ["tuo", "拖"],
+  ["wa", "挖"], ["wai", "歪"], ["wan", "弯"], ["wang", "汪"], ["wei", "威"],
+  ["wen", "温"], ["weng", "翁"], ["wo", "窝"], ["wu", "乌"],
+  ["xi", "西"], ["xia", "瞎"], ["xian", "先"], ["xiang", "乡"], ["xiao", "肖"],
+  ["xie", "歇"], ["xin", "心"], ["xing", "星"], ["xiong", "兄"], ["xiu", "修"],
+  ["xu", "虚"], ["xuan", "宣"], ["xue", "靴"], ["xun", "勋"],
+  ["ya", "压"], ["yan", "烟"], ["yang", "央"], ["yao", "腰"], ["ye", "耶"],
+  ["yi", "一"], ["yin", "音"], ["ying", "应"], ["yo", "哟"], ["yong", "拥"],
+  ["you", "优"], ["yu", "迂"], ["yuan", "冤"], ["yue", "约"], ["yun", "晕"],
+  ["za", "匝"], ["zai", "灾"], ["zan", "簪"], ["zang", "脏"], ["zao", "遭"],
+  ["ze", "则"], ["zei", "贼"], ["zen", "怎"], ["zeng", "增"], ["zha", "扎"],
+  ["zhai", "斋"], ["zhan", "沾"], ["zhang", "张"], ["zhao", "招"], ["zhe", "遮"],
+  ["zhen", "真"], ["zheng", "争"], ["zhi", "之"], ["zhong", "中"], ["zhou", "周"],
+  ["zhu", "朱"], ["zhua", "抓"], ["zhuai", "拽"], ["zhuan", "专"], ["zhuang", "装"],
+  ["zhui", "追"], ["zhun", "准"], ["zhuo", "捉"], ["zi", "资"], ["zong", "宗"],
+  ["zou", "邹"], ["zu", "租"], ["zuan", "钻"], ["zui", "嘴"], ["zun", "尊"],
+  ["zuo", "作"],
+];
+
+// 住宅小区、上海地名与多音字精准映射（覆盖 Collator 边界误差与常用多音字）
+const PINYIN_OVERRIDES: Readonly<Record<string, string>> = {
+  紫: "zi", 竹: "zhu", 花: "hua", 苑: "yuan", 园: "yuan", 院: "yuan",
+  中: "zhong", 远: "yuan", 两: "liang", 湾: "wan", 城: "cheng",
+  浦: "pu", 江: "jiang", 颐: "yi", 尚: "shang", 荻: "di", 泾: "jing",
+  长: "chang", 重: "zhong", 行: "hang", 闵: "min", 弄: "long",
+  莘: "xin", 佘: "she", 泗: "si", 漕: "cao", 颛: "zhuan", 浜: "bang",
+  厦: "sha", 乐: "le", 景: "jing", 庭: "ting", 坊: "fang", 村: "cun",
+  区: "qu", 期: "qi", 号: "hao", 路: "lu", 街: "jie", 巷: "xiang",
+  世: "shi", 博: "bo", 家: "jia", 新: "xin", 虹: "hong", 桥: "qiao",
+  杨: "yang", 徐: "xu", 汇: "hui", 静: "jing", 安: "an", 黄: "huang",
+  普: "pu", 陀: "tuo", 宝: "bao", 山: "shan", 嘉: "jia", 定: "ding",
+  青: "qing", 松: "song", 金: "jin", 奉: "feng", 贤: "xian", 崇: "chong",
+  明: "ming", 东: "dong", 西: "xi", 南: "nan", 北: "bei", 翠: "cui",
+  绿: "lv", 银: "yin", 御: "yu", 锦: "jin", 绣: "xiu", 华: "hua",
+  府: "fu", 邸: "di", 居: "ju", 里: "li", 寓: "yu", 阁: "ge",
+  轩: "xuan", 悦: "yue", 雅: "ya", 馨: "xin", 润: "run", 泰: "tai",
+  康: "kang", 和: "he", 顺: "shun", 福: "fu", 祥: "xiang", 瑞: "rui",
+  兴: "xing", 盛: "sheng", 茂: "mao", 达: "da", 通: "tong", 海: "hai",
+  河: "he", 湖: "hu", 溪: "xi", 泉: "quan", 林: "lin", 森: "sen",
+  枫: "feng", 梅: "mei", 兰: "lan", 桂: "gui", 桃: "tao", 樱: "ying",
+  柳: "liu", 柏: "bai", 梧: "wu", 桐: "tong", 碧: "bi", 玉: "yu",
+  珠: "zhu", 星: "xing", 辰: "chen", 月: "yue", 阳: "yang", 春: "chun",
+  秋: "qiu", 风: "feng", 云: "yun", 天: "tian", 水: "shui", 龙: "long",
+  凤: "feng", 逸: "yi", 豪: "hao", 尊: "zun", 领: "ling", 馆: "guan",
+  筑: "zhu", 境: "jing", 岛: "dao", 洲: "zhou", 岸: "an", 滨: "bin",
+  畔: "pan", 郡: "jun", 镇: "zhen", 庄: "zhuang", 墅: "shu", 房: "fang",
+  楼: "lou", 晶: "jing", 都: "du", 会: "hui", 广: "guang", 场: "chang",
+  大: "da", 心: "xin", 公: "gong", 小: "xiao", 佳: "jia", 名: "ming",
+  国: "guo", 际: "ji", 社: "she", 朝: "chao", 陆: "lu", 嘴: "zui",
+  泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing",
+  玺: "xi", 玥: "yue", 宸: "chen", 珺: "jun", 瀚: "han", 澜: "lan",
+};
+
+const zhCollator = new Intl.Collator("zh-CN");
+const charPinyinCache = new Map<string, string>();
+
+// 在初始化时按当前运行时的 zh-CN Collator 排序，确保二分查找严格单调
+const SORTED_BOUNDARIES: readonly (readonly [string, string])[] = [...PINYIN_BOUNDARIES].sort(
+  (a, b) => zhCollator.compare(a[1], b[1]),
+);
+
+function charToPinyin(ch: string): string {
+  const cached = charPinyinCache.get(ch);
+  if (cached !== undefined) return cached;
+
+  const override = PINYIN_OVERRIDES[ch];
+  if (override) {
+    charPinyinCache.set(ch, override);
+    return override;
+  }
+
+  if (!CJK_RE.test(ch)) {
+    const low = ch.toLowerCase();
+    charPinyinCache.set(ch, low);
+    return low;
+  }
+
+  let lo = 0;
+  let hi = SORTED_BOUNDARIES.length - 1;
+  let ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const cmp = zhCollator.compare(SORTED_BOUNDARIES[mid][1], ch);
+    if (cmp <= 0) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const syllable = SORTED_BOUNDARIES[ans]?.[0] ?? "";
+  charPinyinCache.set(ch, syllable);
+  return syllable;
+}
+
+export function toPinyin(text: string): PinyinResult {
+  const syllables: string[] = [];
+  let full = "";
+  let initials = "";
+  for (const ch of text) {
+    if (CJK_RE.test(ch)) {
+      const py = charToPinyin(ch);
+      syllables.push(py);
+      full += py;
+      if (py) initials += py[0];
+    } else if (/[a-zA-Z0-9]/u.test(ch)) {
+      const low = ch.toLowerCase();
+      syllables.push(low);
+      full += low;
+      initials += low;
+    }
+  }
+  return { full, initials, syllables };
+}
+
+// ---------------------------------------------------------------------------
+// 4. 编辑距离（Levenshtein）
+// ---------------------------------------------------------------------------
+
+export function levenshteinDistance(a: string, b: string, maxLimit = Infinity): number {
+  if (a === b) return 0;
+  const la = a.length;
+  const lb = b.length;
+  if (la === 0) return lb;
+  if (lb === 0) return la;
+  if (Math.abs(la - lb) > maxLimit) return maxLimit + 1;
+
+  const prev = new Int32Array(lb + 1);
+  const curr = new Int32Array(lb + 1);
+  for (let j = 0; j <= lb; j++) prev[j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lb; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const v = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost,
+      );
+      curr[j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > maxLimit) return maxLimit + 1;
+    prev.set(curr);
+  }
+  return prev[lb];
+}
+
+export function isSimilarCharMatch(a: string, b: string): boolean {
+  const na = normalizeSearchTerm(a);
+  const nb = normalizeSearchTerm(b);
+  return na.normalized.length > 0 && na.canonical === nb.canonical;
+}
+
+// ---------------------------------------------------------------------------
+// 5. 索引结构与六路召回
+// ---------------------------------------------------------------------------
+
+interface IndexedText {
+  raw: string;
+  norm: string;
+  canonical: string;
+  pinyinFull: string;
+  pinyinInitials: string;
+}
+
+interface IndexedEntry<T extends CommunityEntry> {
+  entry: T;
+  normCity: string;
+  normDistrict: string;
+  name: IndexedText;
+  aliases: IndexedText[];
+  addressNorm: string;
+}
+
+function indexText(raw: string): IndexedText {
+  const term = normalizeSearchTerm(raw);
+  const py = toPinyin(term.normalized);
+  return {
+    raw,
+    norm: term.normalized,
+    canonical: term.canonical,
+    pinyinFull: py.full,
+    pinyinInitials: py.initials,
+  };
+}
+
+export interface FuzzySearchIndex<T extends CommunityEntry> {
+  readonly size: number;
+  search(query: string, options?: FuzzySearchOptions): FuzzySearchMatch<T>[];
+}
+
+function charSimilarityScore(queryNorm: string, targetNorm: string): number {
+  if (!queryNorm || !targetNorm) return 0;
+  if (queryNorm === targetNorm) return 1;
+  const maxLen = Math.max(queryNorm.length, targetNorm.length);
+  const dist = levenshteinDistance(queryNorm, targetNorm);
+  const levSim = Math.max(0, 1 - dist / maxLen);
+  const prefixBonus = targetNorm.startsWith(queryNorm) ? 0.15 : 0;
+  const containsBonus = targetNorm.includes(queryNorm) ? 0.08 : 0;
+  return Math.min(1, levSim + prefixBonus + containsBonus);
+}
+
+export function createFuzzySearchIndex<T extends CommunityEntry>(
+  entries: readonly T[],
+): FuzzySearchIndex<T> {
+  // 按唯一 ID 去重（保留首次出现的记录，不合并不同小区）
+  const seenIds = new Set<string>();
+  const indexed: IndexedEntry<T>[] = [];
+
+  for (const entry of entries) {
+    if (!entry || !entry.id || seenIds.has(entry.id)) continue;
+    seenIds.add(entry.id);
+    const aliasStrings = [
+      ...(entry.aliases ?? []),
+      ...(entry.members ?? []),
+    ].filter((s): s is string => typeof s === "string" && s.trim().length > 0);
+    const uniqueAliases = [...new Set(aliasStrings)];
+
+    indexed.push({
+      entry,
+      normCity: normalizeCity(entry.city),
+      normDistrict: normalizeDistrict(entry.district),
+      name: indexText(entry.name),
+      aliases: uniqueAliases.map(indexText),
+      addressNorm: normalizeSearchTerm(entry.address ?? "").normalized,
+    });
+  }
+
+  return {
+    size: indexed.length,
+    search(query: string, options: FuzzySearchOptions = {}): FuzzySearchMatch<T>[] {
+      const term = normalizeSearchTerm(query);
+      if (!term.normalized) return [];
+
+      const q = term.normalized;
+      const qCanonical = term.canonical;
+      const qLen = q.length;
+      const qPinyin = term.hasCjk ? toPinyin(q) : null;
+
+      // 城市与行政区：严格硬过滤（PRD §5.3）
+      const filterCity = options.city ? normalizeCity(options.city) : "";
+      const filterDistrict = options.district
+        ? normalizeDistrict(options.district)
+        : "";
+
+      // PRD §4.2(5) & §7.2: 词长 1-2 不启用编辑距离；3-5 允许距离 <= 1；>= 6 允许距离 <= 2
+      const maxEditDist = qLen <= 2 ? 0 : qLen <= 5 ? 1 : 2;
+
+      const results: FuzzySearchMatch<T>[] = [];
+
+      for (const item of indexed) {
+        if (filterCity && item.normCity && item.normCity !== filterCity) {
+          continue;
+        }
+        if (filterDistrict && item.normDistrict !== filterDistrict) {
+          continue;
+        }
+
+        let bestScore = 0;
+        let bestReason: FuzzyMatchReason | null = null;
+        let bestText = item.name.raw;
+
+        const consider = (score: number, reason: FuzzyMatchReason, matchedText: string): void => {
+          if (score > bestScore) {
+            bestScore = score;
+            bestReason = reason;
+            bestText = matchedText;
+          }
+        };
+
+        // 1. 标准名精确匹配 (100)
+        if (item.name.norm === q) {
+          consider(100, "exact", item.name.raw);
+        }
+
+        // 2. 别名/成员精确匹配 (95)
+        if (bestScore < 95) {
+          for (const alias of item.aliases) {
+            if (alias.norm === q) {
+              consider(95, "alias", alias.raw);
+              break;
+            }
+          }
+        }
+
+        // 3. 常见形近/通用字匹配 (85)
+        if (bestScore < 85 && term.hasCjk && qLen >= 2) {
+          if (item.name.canonical === qCanonical && item.name.norm !== q) {
+            consider(85, "similar_char", item.name.raw);
+          } else {
+            for (const alias of item.aliases) {
+              if (alias.canonical === qCanonical && alias.norm !== q) {
+                consider(85, "similar_char", alias.raw);
+                break;
+              }
+            }
+          }
+        }
+
+        // 4. 包含匹配 (80)
+        if (bestScore < 80) {
+          if (item.name.norm.includes(q)) {
+            consider(80, "contains", item.name.raw);
+          } else {
+            let aliasHit = false;
+            for (const alias of item.aliases) {
+              if (alias.norm.includes(q)) {
+                consider(80, "contains", alias.raw);
+                aliasHit = true;
+                break;
+              }
+            }
+            if (!aliasHit && qLen >= 2 && item.addressNorm && item.addressNorm.includes(q)) {
+              consider(80, "contains", item.entry.address ?? item.name.raw);
+            }
+          }
+        }
+
+        // 5. 编辑距离匹配（75 for dist<=1, 60 for dist<=2）
+        if (bestScore < 75 && maxEditDist > 0 && term.hasCjk) {
+          const checkEdit = (target: IndexedText): void => {
+            if (!target.norm) return;
+            const d = levenshteinDistance(q, target.norm, maxEditDist);
+            if (d === 1) {
+              consider(75, "edit_distance_1", target.raw);
+            } else if (d === 2 && maxEditDist >= 2) {
+              consider(60, "edit_distance_2", target.raw);
+            }
+          };
+          checkEdit(item.name);
+          if (bestScore < 75) {
+            for (const alias of item.aliases) {
+              checkEdit(alias);
+              if (bestScore >= 75) break;
+            }
+          }
+        }
+
+        // 6. 拼音匹配（全拼/同音字 70，首字母 50）
+        if (bestScore < 70) {
+          const checkPinyin = (target: IndexedText): void => {
+            if (term.isLatinOnly && qLen >= 2) {
+              if (
+                target.pinyinFull === q ||
+                (qLen >= 4 && target.pinyinFull.includes(q))
+              ) {
+                consider(70, "pinyin_full", target.raw);
+                return;
+              }
+              if (
+                target.pinyinInitials === q ||
+                target.pinyinInitials.startsWith(q) ||
+                (qLen >= 3 && target.pinyinInitials.includes(q))
+              ) {
+                consider(50, "pinyin_initials", target.raw);
+              }
+            } else if (term.hasCjk && qPinyin && qLen >= 2) {
+              if (qPinyin.full && target.pinyinFull === qPinyin.full) {
+                consider(70, "pinyin_full", target.raw);
+              }
+            }
+          };
+
+          checkPinyin(item.name);
+          if (bestScore < 70) {
+            for (const alias of item.aliases) {
+              checkPinyin(alias);
+              if (bestScore >= 70) break;
+            }
+          }
+        }
+
+        if (bestReason !== null && bestScore > 0) {
+          results.push({
+            entry: item.entry,
+            score: bestScore,
+            reason: bestReason,
+            matchedText: bestText,
+            charSimilarity: charSimilarityScore(q, item.name.norm),
+          });
+        }
+      }
+
+      // PRD §5.2 排序规则：
+      // 1. 最高分降序
+      // 2. 字符相似度降序
+      // 3. 标准名与搜索词长度差升序
+      // 4. 中文词典序稳定兜底
+      results.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (Math.abs(b.charSimilarity - a.charSimilarity) > 1e-6) {
+          return b.charSimilarity - a.charSimilarity;
+        }
+        const lenDiffA = Math.abs(normalizeSearchTerm(a.entry.name).normalized.length - qLen);
+        const lenDiffB = Math.abs(normalizeSearchTerm(b.entry.name).normalized.length - qLen);
+        if (lenDiffA !== lenDiffB) return lenDiffA - lenDiffB;
+        const nameCmp = zhCollator.compare(a.entry.name, b.entry.name);
+        if (nameCmp !== 0) return nameCmp;
+        return a.entry.id.localeCompare(b.entry.id);
+      });
+
+      const defaultLimit = qLen <= 2 ? 20 : 50;
+      const limit = options.limit ?? defaultLimit;
+      return limit > 0 ? results.slice(0, limit) : results;
+    },
+  };
+}
+
+export function searchCommunities<T extends CommunityEntry>(
+  entries: readonly T[],
+  query: string,
+  options?: FuzzySearchOptions,
+): FuzzySearchMatch<T>[] {
+  return createFuzzySearchIndex(entries).search(query, options);
+}
+
+// ---------------------------------------------------------------------------
+// 6. 匹配字符高亮（PRD §6.2，输出经过 HTML 转义的安全标记）
+// ---------------------------------------------------------------------------
+
+function escapeHtml(value: string): string {
+  return String(value ?? "").replace(
+    /[&<>"']/gu,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[c] ?? c,
+  );
+}
+
+export function highlightMatchedText(text: string, query: string): string {
+  const source = String(text ?? "");
+  const term = normalizeSearchTerm(query);
+  if (!source || !term.normalized) return escapeHtml(source);
+
+  const chars = [...source];
+  const flags = new Uint8Array(chars.length);
+  const q = term.normalized;
+
+  // 1) 优先高亮连续子串（忽略大小写与全半角）
+  const normChars = chars.map((ch) => normalizeSearchTerm(ch).normalized);
+  const normJoined = normChars.join("");
+  const exactIdx = normJoined.indexOf(q);
+  if (exactIdx !== -1) {
+    // 映射 normJoined 的偏移回原始字符索引
+    let offset = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const len = normChars[i].length;
+      if (len > 0 && offset + len > exactIdx && offset < exactIdx + q.length) {
+        flags[i] = 1;
+      }
+      offset += len;
+    }
+  } else if (term.isLatinOnly) {
+    // 2) 拼音全拼或首字母匹配高亮
+    const syllables = chars.map((ch) => {
+      const norm = normalizeSearchTerm(ch).normalized;
+      return norm ? toPinyin(norm).full : "";
+    });
+    const initials = syllables.map((s) => (s ? s[0] : ""));
+
+    const fullJoined = syllables.join("");
+    const fullIdx = fullJoined.indexOf(q);
+    if (fullIdx !== -1) {
+      let offset = 0;
+      for (let i = 0; i < chars.length; i++) {
+        const len = syllables[i].length;
+        if (len > 0 && offset + len > fullIdx && offset < fullIdx + q.length) {
+          flags[i] = 1;
+        }
+        offset += len;
+      }
+    } else {
+      const initJoined = initials.join("");
+      const initIdx = initJoined.indexOf(q);
+      if (initIdx !== -1) {
+        let offset = 0;
+        for (let i = 0; i < chars.length; i++) {
+          const len = initials[i].length;
+          if (len > 0 && offset + len > initIdx && offset < initIdx + q.length) {
+            flags[i] = 1;
+          }
+          offset += len;
+        }
+      }
+    }
+  } else {
+    // 3) 形近字 / 编辑距离：高亮与搜索词相同或形近的字符
+    const qCharSet = new Set([...q]);
+    const qCanonSet = new Set([...term.canonical]);
+    for (let i = 0; i < chars.length; i++) {
+      const nc = normChars[i];
+      if (!nc) continue;
+      if (qCharSet.has(nc) || qCanonSet.has(canonicalizeSimilarChars(nc))) {
+        flags[i] = 1;
+      }
+    }
+  }
+
+  let html = "";
+  let inMark = false;
+  for (let i = 0; i < chars.length; i++) {
+    const marked = flags[i] === 1;
+    if (marked && !inMark) {
+      html += '<mark class="loc-hl">';
+      inMark = true;
+    } else if (!marked && inMark) {
+      html += "</mark>";
+      inMark = false;
+    }
+    html += escapeHtml(chars[i]);
+  }
+  if (inMark) html += "</mark>";
+  return html;
+}

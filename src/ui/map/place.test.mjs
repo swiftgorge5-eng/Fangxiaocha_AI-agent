@@ -97,6 +97,16 @@ test("名称相似度：同一小区的不同写法算同一个，相近但不�
   assert.equal(sameCommunity("", "金纺苑"), false);
 });
 
+test("等长且一字之差的小区名不能并成一个", () => {
+  // 之前靠字符集重合 0.6 兜底，三个字的名字差一个字就有 0.67，会把隔壁小区认成同一个。
+  assert.equal(sameCommunity("香樟苑", "香樟园"), false);
+  assert.equal(sameCommunity("绿洲花园", "绿洲雅苑"), false);
+  assert.equal(sameCommunity("金桂苑", "金桂园"), false);
+  // 长度不同、且存在包含关系时仍然算同一个
+  assert.equal(sameCommunity("绿洲花园", "上海绿洲花园"), true);
+  assert.equal(sameCommunity("香樟苑", "香樟苑三期"), true);
+});
+
 test("住宅名称启发式：商场、写字楼不算住宅", () => {
   assert.equal(looksResidential("金纺苑小区"), true);
   assert.equal(looksResidential("恒力锦沧花园"), true);

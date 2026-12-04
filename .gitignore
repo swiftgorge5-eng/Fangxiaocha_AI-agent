@@ -7,3 +7,7 @@ dist/
 .env
 .env.*
 !.env.example
+
+# 坐标管线的缓存与中间结果（最终产物 data/community-coords.json 要提交）
+tools/coords/.cache/
+tools/coords/.work/

@@ -3,7 +3,7 @@
  *
  * 只保留看起来是小区、带距离的点；商场、写字楼、门牌号一律丢掉。
  */
-import type { AmapNamespace, NearbyPoi } from "../ui/map/amap.ts";
+import type { AmapNamespace, AmapPlaceSearch, NearbyPoi } from "../ui/map/amap.ts";
 import { cleanName, isResidentialPoi, type ResidentialPoi } from "../ui/map/reverse.ts";
 
 export interface NearbyCommunityHit {
@@ -11,6 +11,9 @@ export interface NearbyCommunityHit {
   address?: string;
   distance?: number;
   type?: string;
+  /** POI 自身坐标（GCJ-02）。缓存命中时用它把距离按当前准星重算。 */
+  lng?: number;
+  lat?: number;
 }
 
 function addressText(poi: NearbyPoi): string | undefined {
@@ -29,8 +32,9 @@ export function searchNearbyCommunities(
   center: [number, number],
   radius = 1_500,
   limit = 5,
+  existingSearcher?: AmapPlaceSearch | null,
 ): Promise<NearbyCommunityHit[]> {
-  const search = new namespace.PlaceSearch({ type: "住宅区", pageSize: 20, extensions: "base" });
+  const search = existingSearcher ?? new namespace.PlaceSearch({ type: "住宅区", pageSize: 20, extensions: "base" });
   return new Promise((resolve) => {
     let settled = false;
     const finish = (items: NearbyCommunityHit[]) => {
@@ -60,11 +64,16 @@ export function searchNearbyCommunities(
         const key = name.replace(/[\s（(].*$/u, "");
         if (seen.has(key)) continue;
         seen.add(key);
+        const point = poi.location;
+        const located = point && Number.isFinite(point.lng) && Number.isFinite(point.lat)
+          ? { lng: point.lng, lat: point.lat }
+          : {};
         items.push({
           name,
           address: addressText(poi),
           distance: Number.isFinite(candidate.distance) ? Math.round(candidate.distance) : undefined,
           type: candidate.type,
+          ...located,
         });
       }
       items.sort((left, right) => (left.distance ?? Infinity) - (right.distance ?? Infinity));

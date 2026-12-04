@@ -14,8 +14,8 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const clean=value=>String(value??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 const formatTime=value=>new Date(value).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-const state={tab:'photo',page:'photo',confirmingPhotos:false,photos:[],uploadInitialized:false,uploadRoom:'',photoCommunity:'',photoPlace:null,photoError:'',reading:false,job:null,photoReport:null,city:'上海',query:'',searchDistrict:'',districtExpanded:false,searched:false,results:[],searchSession:uid(),searchReports:new Map(),records:[],recordsLoading:true,recordError:'',filter:'all',report:null,origin:null,scroll:{photo:0,search:0,records:0},saveStates:new Map()};
-let dbPromise,toastTimer,toastCallback,zoom=1,searchSequence=0;
+const state={tab:'photo',page:'photo',confirmingPhotos:false,photos:[],uploadInitialized:false,uploadRoom:'',photoCommunity:'',photoPlace:null,photoError:'',reading:false,job:null,photoReport:null,city:'上海',query:'',pickedLocation:null,searchDistrict:'',districtExpanded:false,searchFocused:false,searchHistory:[],searched:false,results:[],searchSession:uid(),searchReports:new Map(),records:[],recordsLoading:true,recordError:'',filter:'all',report:null,origin:null,scroll:{photo:0,search:0,records:0},saveStates:new Map()};
+let dbPromise,toastTimer,toastCallback,zoom=1,searchSequence=0,dropdownTimer=null,dropdownSequence=0;
 const sampleRoom={controller:null,result:null,message:''};
 function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('当前浏览器不支持本机记录'));return;}const request=indexedDB.open('homesafe-mobile-v1',1);request.onupgradeneeded=()=>request.result.createObjectStore('reports',{keyPath:'id'});request.onsuccess=()=>{const result=request.result;result.onversionchange=()=>{result.close();dbPromise=null;};resolve(result);};request.onerror=()=>{dbPromise=null;reject(request.error);};request.onblocked=()=>{dbPromise=null;reject(new Error('请关闭其他打开的本页面后重试'));};});return dbPromise;}
 async function storage(mode,operation){const database=await db();return new Promise((resolve,reject)=>{const tx=database.transaction('reports',mode);let result;const request=operation(tx.objectStore('reports'));request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error||new Error('存储操作未完成'));tx.onerror=()=>reject(tx.error||new Error('存储失败'));});}
@@ -28,9 +28,9 @@ $('toast-action').onclick=()=>{const action=toastCallback;toastCallback=null;$('
 function header(title){if(title)return `<button class="icon-button page-back" data-action="back" aria-label="返回上一页">${icon('back')}</button><span class="top-title">${title}</span><button class="icon-button" data-action="help" aria-label="使用说明">${icon('info')}</button>`;return `<div class="brand"><span class="brand-logo">${icon('house')}</span>房小查</div><button class="icon-button" data-action="help" aria-label="使用说明">${icon('info')}</button>`;}
 function dismissNotice(){if(!toastCallback){clearTimeout(toastTimer);$('toast').hidden=true;}}
 function focusPage(){ $('main').focus({preventScroll:true}); }
-function navigate(tab){dismissNotice();if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.tab=tab;state.page=tab;state.report=null;state.origin=null;render();window.scrollTo(0,state.scroll[tab]||0);focusPage();}
-function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
-function back(){dismissNotice();const origin=state.origin||{page:state.tab,tab:state.tab,scroll:0};state.page=origin.page;state.tab=origin.tab;state.report=null;state.origin=null;render();window.scrollTo(0,origin.scroll);focusPage();}
+function navigate(tab){clearTimeout(dropdownTimer);++dropdownSequence;dismissNotice();if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.tab=tab;state.page=tab;state.report=null;state.origin=null;state.searchFocused=false;render();window.scrollTo(0,state.scroll[tab]||0);focusPage();}
+function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY,previousReport:state.page==='report'?state.report:null,previousOrigin:state.page==='report'?state.origin:null,previousRoute:state.page==='report'?{...paRoute}:null};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
+function back(){dismissNotice();const origin=state.origin||{page:state.tab,tab:state.tab,scroll:0};state.page=origin.page;state.tab=origin.tab;state.report=origin.previousReport||null;state.origin=origin.previousReport?origin.previousOrigin:null;if(origin.previousRoute)Object.assign(paRoute,origin.previousRoute);render();window.scrollTo(0,origin.scroll);focusPage();}
 function render(){
  const isReport=state.page==='report';
  const isSample=state.page==='sample-room';
@@ -60,7 +60,8 @@ function render(){
   $('header').innerHTML=`<button class="icon-button page-back" data-action="close-photo-confirm" aria-label="返回首页" ${state.reading||state.job?'disabled':''}>${icon('back')}</button><span class="top-title">上传照片</span><span></span>`;
  }
  if(isSearch){
-  $('header').innerHTML=`<button class="icon-button page-back" data-tab="photo" aria-label="返回首页">${icon('back')}</button><h1>小区查询</h1><span></span>`;
+  const locText=state.searchDistrict||((state.city||'上海').replace(/市$/u,'')||'上海');
+  $('header').innerHTML=`<button class="icon-button page-back" data-tab="photo" aria-label="返回首页">${icon('back')}</button><h1>小区查询</h1><button type="button" class="loc-header-filter${state.searchDistrict?' is-active':''}" id="header-district-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel" aria-label="按地理位置筛选区域">${icon('pin')}<span>${escapeHtml(locText)}</span><span class="loc-caret" aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>`;
  }
  $('nav').hidden=isReport||isConfirm||isSample;
  $('nav').innerHTML=[['photo',isHome?'home-nav-camera':'camera','照片分析'],['search','search','小区查询'],['records','record','看过的房']].map(([key,i,label])=>`<button type="button" data-tab="${key}" ${state.tab===key?'aria-current="page"':''}><span class="nav-icon">${icon(i)}</span>${label}</button>`).join('');
@@ -70,26 +71,42 @@ function render(){
 function openMapPicker(){
  const picker=window.HomeSafeLocationPicker;
  if(!picker){toast('定位服务尚未接入，请先搜索小区名称或地址');return;}
- picker.open({initial:state.query,onPick(place){
-  const name=(place&&(place.name||place.address))||'';
-  if(!name)return;
-  state.query=name;state.city='上海';
-  if(state.page!=='search')navigate('search');
-  runSearch();
- }});
+ const existing=state.pickedLocation;
+ picker.open({
+  initial:state.query,
+  center:existing&&Number.isFinite(existing.lng)&&Number.isFinite(existing.lat)?[existing.lng,existing.lat]:undefined,
+  city:existing?.city||state.city,
+  onPick(place){
+   const name=(place&&(place.name||place.address))||'';
+   if(!name)return;
+   state.query=name;
+   state.city=(place.city||'上海').replace(/市$/u,'')||'上海';
+   state.pickedLocation=Number.isFinite(place.lng)&&Number.isFinite(place.lat)
+    ?{name,address:place.address||'',city:place.city||'',district:place.district||'',lng:place.lng,lat:place.lat,label:name}
+    :null;
+   if(state.page!=='search')navigate('search');
+   runSearch(true);
+  }
+ });
 }
 function openTagMapPicker(){
  const picker=window.HomeSafeLocationPicker;
  if(!picker){toast('地图选点尚未准备好');return;}
  const input=$('photo-tag-name');
- picker.open({initial:input?input.value:'',onPick(place){
-  if(!input)return;
-  input.value=(place&&(place.name||place.address))||'';
-  photoTag.place={lng:place.lng,lat:place.lat,address:place.address||''};
-  updatePhotoTagSave();
-  showPhotoTag('idle');
-  document.querySelector('[data-action="tag-map"]')?.focus({preventScroll:true});
- }});
+ const existing=photoTag.place;
+ picker.open({
+  initial:input?input.value:'',
+  center:existing&&Number.isFinite(existing.lng)&&Number.isFinite(existing.lat)?[existing.lng,existing.lat]:undefined,
+  city:existing?.city,
+  onPick(place){
+   if(!input)return;
+   input.value=(place&&(place.name||place.address))||'';
+   photoTag.place={lng:place.lng,lat:place.lat,address:place.address||'',city:place.city||'',district:place.district||''};
+   updatePhotoTagSave();
+   showPhotoTag('idle');
+   document.querySelector('[data-action="tag-map"]')?.focus({preventScroll:true});
+  }
+ });
 }
 function analysisButton(){
  const sample=state.photos.some(photo=>photo.sample);
@@ -265,7 +282,7 @@ function updatePhotoTagSave(){
 function showPhotoTag(status){
  photoTag.status=status;
  const busy=status==='loading';
- $('photo-tag-locate-title').textContent=busy?'正在定位…':['list','failed','empty'].includes(status)?'重新定位':'使用当前位置';
+ $('photo-tag-locate-title').textContent=busy?'正在定位…':['list','failed','empty','weak'].includes(status)?'重新定位':'使用当前位置';
  $('photo-tag-locate-end').innerHTML=busy?'<span class="jt-spinner"></span>':photoTagArrow;
  document.querySelector('[data-action="tag-locate"]').disabled=busy;
  const result=$('photo-tag-result');
@@ -278,15 +295,21 @@ function showPhotoTag(status){
   result.innerHTML=`<section class="jt-section" aria-label="附近小区"><div class="jt-section-title"><strong>附近小区</strong><span class="jt-muted">${placeNote}</span></div>${rows.join('')}</section>`;
   return;
  }
+ const acc=Number.isFinite(photoTag.place?.accuracy)?Math.round(photoTag.place.accuracy):null;
  const messages={
-  denied:['未开启定位权限','可在浏览器设置中开启，也可以手动填写。'],
-  failed:['暂时无法获取位置','可以重新定位，或直接手动填写。'],
-  empty:['附近暂未找到小区','位置已经记下来了，可以手动填写名称。'],
-  unavailable:['定位服务尚未接入','可以手动填写小区名称。'],
-  loading:['正在查找附近小区','']
+  denied:['未开启定位权限','可在浏览器设置中开启，也可以在地图上手动选点或填写小区名。',true],
+  failed:['暂时无法获取位置','室内 GPS 信号可能较弱，建议在地图上手动选点或直接填写名称。',true],
+  weak:[`定位偏差较大${acc?`（误差约 ${acc} 米）`:''}`,'室内 GPS 常偏 50–200 米，蓝点可能落在隔壁小区，已跳过自动回填。建议在地图上手动选点。',true],
+  empty:['附近暂未找到小区','位置已经记下来了，可以在地图上调整准星或手动填写名称。',true],
+  unavailable:['定位服务尚未接入','可以手动填写小区名称。',false],
+  loading:['正在查找附近小区','',false]
  };
  const message=messages[status];
- result.innerHTML=message?`<div class="jt-section jt-status"><div role="status"><strong>${message[0]}</strong>${message[1]?'<p>'+message[1]+'</p>':''}</div>${busy?'<button type="button" class="jt-text" data-action="tag-cancel">取消定位</button>':''}</div>`:'';
+ if(!message){result.innerHTML='';return;}
+ const actions=busy
+  ?'<button type="button" class="jt-text" data-action="tag-cancel">取消定位</button>'
+  :(message[2]?`<div class="jt-guidance-actions"><button type="button" class="jt-guidance-btn is-primary" data-action="tag-map">在地图上手动选点</button><button type="button" class="jt-guidance-btn" data-action="tag-focus-input">手动填写名称</button></div>`:'');
+ result.innerHTML=`<div class="jt-section jt-status"><div role="status"><strong>${escapeHtml(message[0])}</strong>${message[1]?'<p>'+escapeHtml(message[1])+'</p>':''}</div>${actions}</div>`;
 }
 
 function openPhotoTag(){
@@ -316,11 +339,18 @@ async function lookupPhotoTag(){
    });
    candidates=photoTagExamples;
   }else{
-   const located=await picker.locate();
+   const located=await picker.locate({signal:controller.signal});
    candidates=Array.isArray(located.candidates)?located.candidates:[];
-   photoTag.place={lng:located.lng,lat:located.lat,address:located.address||'',accuracy:located.accuracy};
+   photoTag.place={lng:located.lng,lat:located.lat,address:located.address||'',city:located.city||'',district:located.district||'',accuracy:located.accuracy,quality:located.quality||null};
   }
   if(photoTag.controller!==controller||!$('photo-tag-sheet').open)return;
+  if(photoTag.place?.quality==='poor'){
+   photoTag.candidates=[];
+   photoTag.selected=-1;
+   updatePhotoTagSave();
+   showPhotoTag('weak');
+   return;
+  }
   photoTag.candidates=candidates.filter(item=>typeof item?.name==='string'&&item.name.trim()).slice(0,3)
    .map(item=>({...item,name:item.name.trim().slice(0,60)}));
   const input=$('photo-tag-name');
@@ -380,15 +410,44 @@ function districtLabel(group){
  return group.district?.trim() || '区属未注明';
 }
 
+function allCorpusGroups(){
+ const grouped=new Map();
+ for(const item of corpus){
+  const key=[item.city,item.district,item.entity_name,item.address||''].join('|');
+  if(!grouped.has(key))grouped.set(key,{key,name:item.entity_name,city:item.city,district:item.district,address:item.address,joint:!!item.entity_members?.length,aliases:[],members:[],records:[]});
+  const entry=grouped.get(key);
+  entry.records.push(item);
+  for(const alias of item.entity_aliases||[]){if(alias&&!entry.aliases.includes(alias))entry.aliases.push(alias);}
+  for(const member of item.entity_members||[]){if(member&&!entry.members.includes(member))entry.members.push(member);}
+ }
+ return [...grouped.values()];
+}
+const corpusGroups=allCorpusGroups();
+const corpusGroupByKey=new Map(corpusGroups.map(g=>[g.key,g]));
+
+function highlightCommunityName(name,query){
+ const svc=window.HomeSafeFuzzySearch;
+ if(svc&&typeof svc.highlight==='function')return svc.highlight(name,query);
+ return escapeHtml(name);
+}
+function fuzzyReasonPill(reason){
+ const svc=window.HomeSafeFuzzySearch;
+ const label=svc&&typeof svc.reasonLabel==='function'&&reason?svc.reasonLabel(reason):'';
+ return label?`<span class="loc-fuzzy-tag">${escapeHtml(label)}</span>`:'';
+}
+
 function districtFilter(){
+ const source=state.searched&&state.results.length?state.results:corpusGroups;
  const counts = new Map();
- for(const group of state.results){
+ for(const group of source){
   const district = districtLabel(group);
   counts.set(district,(counts.get(district)||0)+1);
  }
- const options = [['',state.results.length],...Array.from(counts).sort(([a],[b])=>a.localeCompare(b,'zh-CN'))];
+ if(state.searchDistrict&&!counts.has(state.searchDistrict))counts.set(state.searchDistrict,0);
+ const options = [['',source.length],...Array.from(counts).sort(([a],[b])=>a.localeCompare(b,'zh-CN'))];
+ const heading=state.searched&&state.results.length?'按行政区筛选搜索结果':'先限定行政区，再查询小区（上海）';
  return `<section class="loc-filter-panel" id="district-filter-panel" aria-labelledby="district-filter-heading" ${state.districtExpanded?'':'hidden'}>
-  <h3 id="district-filter-heading">按行政区筛选</h3>
+  <div class="loc-filter-head"><h3 id="district-filter-heading">${heading}</h3>${state.searchDistrict?'<button type="button" class="loc-filter-reset" data-search-district="">不限区域</button>':''}</div>
   <div class="loc-districts">${options.map(([district,count])=>{
    const selected = district===state.searchDistrict;
    return `<button type="button" data-search-district="${escapeHtml(district)}" aria-pressed="${selected}">
@@ -399,47 +458,191 @@ function districtFilter(){
  </section>`;
 }
 
+function corpusRecordById(recordId){
+ return corpus.find(item=>item.id===recordId)||null;
+}
+function hasShanghaiLibrary(cityName){
+ const normal=String(cityName||'').replace(/\s+/gu,'').replace(/市$/u,'');
+ return !normal||normal==='上海';
+}
+function searchSpatialSection(){
+ const loc=state.pickedLocation;
+ const service=window.HomeSafeSpatial;
+ if(!loc||!service||!Number.isFinite(loc.lng)||!Number.isFinite(loc.lat))return '';
+ if(!hasShanghaiLibrary(loc.city)){
+  return `<section class="loc-spatial"><div class="loc-section"><h2>周边 500 米内关联小区</h2></div><p class="loc-spatial-note">${escapeHtml(loc.city)}暂无历史资料库（目前仅收录上海历史记录）；已为你保留地图选点。</p></section>`;
+ }
+ const status=service.status?service.status():'ready';
+ if(status==='unavailable')return '';
+ if(status==='loading'){
+  return '<section class="loc-spatial"><div class="loc-section"><h2>周边 500 米内关联小区</h2></div><p class="loc-spatial-note" role="status">正在匹配周边 500 米历史资料…</p></section>';
+ }
+ const matches=service.nearby({lng:loc.lng,lat:loc.lat,radiusM:500,limit:8,city:loc.city})||[];
+ const label=escapeHtml(loc.label||loc.name||'当前选点');
+ if(!matches.length){
+  return `<section class="loc-spatial"><div class="loc-section"><h2>周边 500 米内关联小区 <span>0</span></h2></div><p class="loc-spatial-note">以「${label}」为中心 500 米内未匹配到历史记录。未匹配不等于没有风险。</p></section>`;
+ }
+ const kindText={entity:'小区本体',member:'联合项目成员点',address:'地址点位'};
+ const cards=matches.map(match=>{
+  const rec=corpusRecordById(match.recordId);
+  const summary=rec?.issue_summary?`<small class="loc-spatial-summary">${escapeHtml(rec.issue_summary)}</small>`:'';
+  const boundary=match.distanceMeters>=450?' · 接近 500 米边界':'';
+  const meta=`${escapeHtml(match.district)} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
+  return `<button type="button" class="loc-card loc-spatial-card" data-open-spatial="${escapeHtml(match.recordId)}">
+   <span class="loc-building">${icon('pin')}</span>
+   <span class="loc-label"><strong>${escapeHtml(match.communityName)}</strong><small>${meta}</small>${summary}</span>
+   <span class="loc-card-side"><span>查看记录</span>${icon('arrow')}</span>
+  </button>`;
+ }).join('');
+ return `<section class="loc-spatial">
+  <div class="loc-section"><h2 aria-live="polite">周边 500 米内关联小区 <span>${matches.length}</span></h2><span class="loc-spatial-badge">位置召回</span></div>
+  <p class="loc-spatial-note">以「${label}」为中心按直线距离召回：即使小区改名或别名不同，500 米内记录也会出现在这里。</p>
+  <div class="loc-results">${cards}</div>
+ </section>`;
+}
+function recordSearchHistory(term){
+ const cleanTerm=String(term||'').trim();
+ if(!cleanTerm)return;
+ state.searchHistory=[cleanTerm,...state.searchHistory.filter(item=>item!==cleanTerm)].slice(0,6);
+}
+function searchDropdownMarkup(){
+ const q=state.query.trim();
+ const district=state.searchDistrict;
+ if(!q){
+  const historyRows=state.searchHistory.map(term=>`<button type="button" class="loc-dd-item" data-dd-query="${escapeHtml(term)}"><span class="loc-dd-icon">${icon('clock')}</span><span class="loc-dd-copy"><strong>${escapeHtml(term)}</strong></span></button>`).join('');
+  const pool=(district?corpusGroups.filter(g=>districtLabel(g)===district):corpusGroups)
+   .slice()
+   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  const suggestTitle=district?`${escapeHtml(district)}全部已收录小区（${pool.length}）`:`全部已收录小区（${pool.length}）`;
+  const suggestRows=pool.map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('house')}</span><span class="loc-dd-copy"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条记录</small></span></button>`).join('');
+  const footer=state.searchHistory.length?'<div class="loc-dd-foot"><button type="button" class="loc-dd-clear" data-action="clear-search-history">清空搜索历史记录</button></div>':'';
+  return `${historyRows?`<div class="loc-dd-group"><p class="loc-dd-label">最近搜索</p>${historyRows}</div>`:''}
+   ${suggestRows?`<div class="loc-dd-group"><p class="loc-dd-label">${suggestTitle}</p>${suggestRows}</div>`:''}
+   ${footer}`;
+ }
+ const matched=groupMatches(q,state.city,district);
+ if(!matched.length){
+  const matchedAll=district?groupMatches(q,state.city,''):[];
+  const fallbackBtn=district&&matchedAll.length
+   ?`<button type="button" class="loc-dd-all" data-action="search-all-districts">在全上海找到 ${matchedAll.length} 个结果，点此不限区域查看</button>`:'';
+  return `<div class="loc-dd-empty"><p>未找到相关小区，请尝试修改小区名称或补充所在城市。</p>${fallbackBtn}</div>`;
+ }
+ const rows=matched.map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('search')}</span><span class="loc-dd-copy"><span class="loc-dd-title"><strong>${highlightCommunityName(group.name,q)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条历史记录</small></span></button>`).join('');
+ return `<div class="loc-dd-group"><p class="loc-dd-label">${district?`${escapeHtml(district)}匹配结果`:'匹配小区'}（${matched.length}）</p>${rows}</div>`;
+}
+function updateSearchDropdown(){
+ const box=$('search-dropdown');
+ if(!box)return;
+ if(!state.searchFocused||state.page!=='search'){
+  box.hidden=true;
+  return;
+ }
+ const html=searchDropdownMarkup();
+ box.innerHTML=html;
+ box.hidden=!html.trim();
+}
+function scheduleSearchDropdown(){
+ clearTimeout(dropdownTimer);
+ const seq=++dropdownSequence;
+ if(!state.query.trim()){
+  updateSearchDropdown();
+  return;
+ }
+ dropdownTimer=setTimeout(()=>{
+  if(seq!==dropdownSequence)return;
+  updateSearchDropdown();
+ },300);
+}
 function searchResults(){
  if(state.searching){
   return '<div class="progress" role="status"><div class="row"><span class="spinner"></span>正在匹配小区名称…</div></div>';
  }
  if(!state.searched){
-  return `<div class="section-title"><h2>从已收录的小区开始</h2></div><div class="examples">${['中远两湾城','浦江颐城尚院','荻泾花园'].map(name=>`<button data-example="${name}">${name}</button>`).join('')}</div>`;
+  const pool=state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict).slice(0,6):null;
+  const chips=pool?pool.map(g=>g.name):['中远两湾城','浦江颐城尚院','荻泾花园'];
+  const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'从已收录的小区开始';
+  return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>`;
  }
+ const spatialBlock=searchSpatialSection();
  const cards = state.results.flatMap((group,index)=>{
   if(state.searchDistrict && districtLabel(group)!==state.searchDistrict)return [];
-  return `<button class="loc-card" data-candidate="${index}">
+  return `<button class="loc-card" data-candidate="${index}" data-candidate-key="${escapeHtml(group.key)}">
    <span class="loc-building">${icon('house')}</span>
-   <span class="loc-label"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
+   <span class="loc-label"><span class="loc-title-row"><strong>${highlightCommunityName(group.name,state.query)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
    <span class="loc-card-side"><span>${group.records.length} 条历史记录</span>${icon('arrow')}</span>
   </button>`;
  });
+ const cityTag=escapeHtml((state.city||'上海').replace(/市$/u,'')||'上海');
+ const nameEmpty=spatialBlock
+  ?'<div class="empty"><h3>名称未直接匹配到历史记录</h3><p>若小区曾改名或分期命名不同，可查看下方「周边 500 米内关联小区」。</p></div>'
+  :(state.searchDistrict&&state.results.length
+   ?`<div class="empty"><h3>${escapeHtml(state.searchDistrict)}未找到相关小区</h3><p>在全上海共有 ${state.results.length} 个匹配结果。</p><button type="button" class="btn secondary" data-search-district="">切换为全部区查看</button></div>`
+   :'<div class="empty"><h3>未找到相关小区</h3><p>未找到相关小区，请尝试修改小区名称或补充所在城市。</p></div>');
  return `<div class="loc-section">
   <h2 aria-live="polite">小区搜索结果 <span>${cards.length}</span></h2>
-  <button class="loc-filter-trigger" id="district-filter-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel" ${state.results.length?'':'disabled'}>上海 · ${escapeHtml(state.searchDistrict||'全部区')} <span aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>
- </div>${districtFilter()}${cards.length?`<div class="loc-results">${cards.join('')}</div>`:'<div class="empty"><h3>没有找到匹配的小区</h3><p>试试完整名称、别名或地址。</p></div>'}`;
+  <button class="loc-filter-trigger" id="district-filter-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel">${cityTag} · ${escapeHtml(state.searchDistrict||'全部区')} <span aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>
+ </div>${cards.length?`<div class="loc-results">${cards.join('')}</div>`:nameEmpty}${spatialBlock}`;
 }
 
 function searchPage(){
  const target = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>';
- return `<form id="search-form" class="loc-search">
-  <input id="city" name="city" type="hidden" value="上海">
-  <div class="loc-field">${icon('search')}<input id="query" name="query" aria-label="搜索小区名称或地址" value="${escapeHtml(state.query)}" placeholder="搜索小区名称或地址" autocomplete="off" maxlength="100" required><button type="button" data-action="clear-community-search" aria-label="清空搜索">${icon('close')}</button></div>
-  <button type="submit" class="btn loc-submit">搜索</button>
- </form>
+ const placeholder=state.searchDistrict?`在${state.searchDistrict}搜索小区名称或地址`:'搜索小区名称或地址';
+ return `${districtFilter()}<div class="loc-search-wrap">
+  <form id="search-form" class="loc-search">
+   <input id="city" name="city" type="hidden" value="上海">
+   <div class="loc-field">${icon('search')}<input id="query" name="query" aria-label="搜索小区名称或地址" value="${escapeHtml(state.query)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" maxlength="100" required><button type="button" data-action="clear-community-search" aria-label="清空搜索">${icon('close')}</button></div>
+   <button type="submit" class="btn loc-submit">搜索</button>
+  </form>
+  <div class="loc-dropdown" id="search-dropdown" role="listbox" aria-label="小区搜索建议" ${state.searchFocused?'':'hidden'}>${state.searchFocused?searchDropdownMarkup():''}</div>
+ </div>
  <button class="loc-nearby" data-action="location-status"><span class="loc-target">${target}</span><span class="loc-label"><strong>定位找小区</strong><small>从附近的小区中选择</small></span>${icon('arrow')}</button>
  ${searchResults()}`;
 }
 
 function setDistrictFilter(expanded){
  state.districtExpanded=expanded;
+ state.searchFocused=false;
  render();
- $('district-filter-toggle')?.focus({preventScroll:true});
+ ($('header-district-toggle')||$('district-filter-toggle'))?.focus({preventScroll:true});
 }
 
-function groupMatches(query,city){if(clean(city).replace(/市$/,'')!=='上海')return [];const q=clean(query);if(!q)return [];const grouped=new Map();for(const item of corpus){const names=[item.entity_name,...(item.entity_aliases||[]),...(item.entity_members||[]),item.address].filter(Boolean);if(!names.some(n=>clean(n).includes(q)))continue;const key=[item.city,item.district,item.entity_name,item.address||''].join('|');if(!grouped.has(key))grouped.set(key,{key,name:item.entity_name,city:item.city,district:item.district,address:item.address,joint:!!item.entity_members?.length,records:[]});grouped.get(key).records.push(item);}return [...grouped.values()].sort((a,b)=>(clean(b.name)===q)-(clean(a.name)===q)||a.name.localeCompare(b.name,'zh-CN'));}
-async function runSearch(){const query=state.query.trim(),city=state.city.trim();if(!query||!city)return;const sequence=++searchSequence;state.searched=true;state.searching=true;state.searchDistrict='';state.districtExpanded=false;state.searchSession=uid();state.searchReports.clear();if(state.page==='search')render();await new Promise(resolve=>setTimeout(resolve,260));if(sequence!==searchSequence)return;state.results=groupMatches(query,city);state.searching=false;if(state.page==='search')render();}
-function chooseCandidate(index){const group=state.results[index];if(!group)return;let report=state.searchReports.get(group.key);if(!report){report={id:uid(),type:'community',title:group.name+' · 历史问题',name:group.name,city:group.city,district:group.district,address:group.address,items:structuredClone(group.records),createdAt:new Date().toISOString(),summary:group.records[0].issue_summary};state.searchReports.set(group.key,report);}openReport(report);}
+function groupMatches(query,city,district=''){
+ if(clean(city).replace(/市$/,'')!=='上海')return [];
+ const svc=window.HomeSafeFuzzySearch;
+ if(svc&&typeof svc.search==='function'){
+  return svc.search(corpusGroups,query,{city,district:district||undefined,limit:0}).map(hit=>({...hit.group,_matchReason:hit.reason,_matchScore:hit.score}));
+ }
+ const q=clean(query);
+ if(!q)return [];
+ return corpusGroups.filter(group=>{
+  if(district&&districtLabel(group)!==district)return false;
+  const names=[group.name,...(group.aliases||[]),...(group.members||[]),group.address].filter(Boolean);
+  return names.some(n=>clean(n).includes(q));
+ }).sort((a,b)=>(clean(b.name)===q)-(clean(a.name)===q)||a.name.localeCompare(b.name,'zh-CN'));
+}
+async function runSearch(keepLocation=false){clearTimeout(dropdownTimer);++dropdownSequence;if(!keepLocation)state.pickedLocation=null;const query=state.query.trim(),city=state.city.trim();if(!query||!city)return;recordSearchHistory(query);state.searchFocused=false;const sequence=++searchSequence;state.searched=true;state.searching=true;state.districtExpanded=false;state.searchSession=uid();state.searchReports.clear();if(state.page==='search')render();await new Promise(resolve=>setTimeout(resolve,180));if(sequence!==searchSequence)return;state.results=groupMatches(query,city);state.searching=false;if(state.page==='search')render();}
+function openGroupByKey(key){
+ const group=corpusGroupByKey.get(key)||state.results.find(g=>g.key===key);
+ if(!group)return;
+ const loc=state.pickedLocation?{...state.pickedLocation}:null;
+ const cacheKey=loc?`${group.key}@${loc.lng.toFixed(5)},${loc.lat.toFixed(5)}`:group.key;
+ let report=state.searchReports.get(cacheKey);
+ if(!report){
+  report={id:uid(),communityId:group.key,type:'community',title:group.name+' · 历史问题',name:group.name,city:group.city,district:group.district,address:group.address,location:loc,items:structuredClone(group.records),createdAt:new Date().toISOString(),summary:group.records[0].issue_summary};
+  state.searchReports.set(cacheKey,report);
+ }
+ openReport(report);
+}
+function chooseCandidate(index){const group=state.results[index];if(!group)return;openGroupByKey(group.key);}
+function openSpatialRecord(recordId,originOverride=null){
+ const seed=corpusRecordById(recordId);
+ if(!seed){toast('未找到这条历史记录');return;}
+ const records=corpus.filter(item=>item.city===seed.city&&item.district===seed.district&&item.entity_name===seed.entity_name);
+ const groupRecords=records.length?records:[seed];
+ const origin=originOverride||(state.pickedLocation?{...state.pickedLocation}:(state.report?.spatialOrigin||state.report?.location?{...(state.report.spatialOrigin||state.report.location)}:null));
+ const report={id:uid(),type:'community',title:seed.entity_name+' · 历史问题',name:seed.entity_name,city:seed.city,district:seed.district,address:seed.address,location:null,spatialOrigin:origin,items:structuredClone(groupRecords),createdAt:new Date().toISOString(),summary:groupRecords[0].issue_summary};
+ openReport(report);
+}
 function sourceUrl(raw){try{const url=new URL(raw);return ['https:','http:'].includes(url.protocol)?escapeHtml(url.href):'';}catch{return '';}}
 const paAssets={"living":"samples/sample-02.jpg","bed":"samples/sample-03.jpg","kitchen":"samples/sample-04.jpg","bath":"samples/sample-05.jpg","balcony":"samples/sample-06.jpg","livingFull":"samples/sample-07.jpg","kitchenFull":"samples/sample-08.jpg"};
 const paOverviewThumbs={"living":"samples/sample-09.jpg","bed":"samples/sample-10.jpg","kitchen":"samples/sample-11.jpg","bath":"samples/sample-12.jpg","balcony":"samples/sample-13.jpg"};
@@ -671,6 +874,55 @@ function paFindings(advantages,risks,checklist='',limitations=[]){
  return advantages.length||risks.length||limitations.length?`<section class="pa-report-section"><h2 class="pa-section-title">优势与风险</h2><div class="pa-findings">${advantages.map(item=>row(item,'advantage')).join('')}${risks.map((item,index)=>row(item,'verification',index===0?checklist:'')).join('')}${limitations.map(item=>row(item,'limitation')).join('')}</div></section>`:'';
 }
 
+/**
+ * 周边 500 米内关联小区（FR-2.3 的双模态里的「位置通道」）。
+ *
+ * 名称对不上、但位置落在 500 米内的历史记录也会出现在这里——这是小区改名、
+ * 分期不同名时唯一能被召回的通路。所有距离都是直线距离，不是步行距离。
+ */
+function spatialSection(report,wrapped=false){
+ const service=window.HomeSafeSpatial;
+ const location=report&&(report.spatialOrigin||report.location);
+ if(!service||!location||!Number.isFinite(location.lng)||!Number.isFinite(location.lat))return '';
+ const isCommunityReport=report?.type==='community';
+ const sectionTitle=isCommunityReport?'周边 500 米内其他关联小区':'周边 500 米内关联小区';
+ const wrap=html=>wrapped?`<div class="pa-wrap">${html}</div>`:html;
+ if(!hasShanghaiLibrary(location.city)){
+  return wrap(`<section class="pa-report-section pa-spatial"><h2 class="pa-section-title">${sectionTitle}</h2><p class="pa-spatial-note">${escapeHtml(location.city)}暂无历史资料库（目前仅收录上海历史记录）；已为你保留当前选点位置。</p></section>`);
+ }
+ const status=service.status?service.status():'ready';
+ if(status==='unavailable')return '';
+ if(status==='loading'){
+  return wrap(`<section class="pa-report-section pa-spatial"><h2 class="pa-section-title">${sectionTitle}</h2><p class="pa-spatial-note" role="status">正在匹配本地历史资料库…</p></section>`);
+ }
+ const excludeIds=isCommunityReport&&Array.isArray(report.items)?new Set(report.items.map(item=>item.id)):null;
+ const rawMatches=service.nearby({lng:location.lng,lat:location.lat,radiusM:500,limit:isCommunityReport?8:5,city:location.city})||[];
+ const matches=excludeIds?rawMatches.filter(match=>!excludeIds.has(match.recordId)).slice(0,5):rawMatches;
+ const label=escapeHtml(location.label||location.name||report.communityLabel||'当前选点');
+ const coarseWarn=location.quality==='poor'&&Number.isFinite(location.accuracy)&&location.accuracy>300
+  ?`（当前定位误差约 ${Math.round(location.accuracy)} 米，结果仅供参考，建议在地图上重新选点）`:'';
+ if(!matches.length){
+  return wrap(`<section class="pa-report-section pa-spatial"><h2 class="pa-section-title">${sectionTitle}</h2><p class="pa-spatial-note">以「${label}」为中心 500 米内没有匹配到${isCommunityReport?'其他':''}历史记录${coarseWarn}。未匹配不等于没有风险。</p></section>`);
+ }
+ const kindText={entity:'小区本体',member:'联合项目成员点',address:'地址点位'};
+ const rows=matches.map(match=>{
+  const rec=corpusRecordById(match.recordId);
+  const summary=rec?.issue_summary?`<span class="pa-spatial-summary">${escapeHtml(rec.issue_summary)}</span>`:'';
+  const boundary=match.distanceMeters>=450?' · 接近 500 米边界':'';
+  const meta=`${escapeHtml(match.district)} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
+  if(rec){
+   return `<li><button type="button" class="pa-spatial-item" data-open-spatial="${escapeHtml(match.recordId)}"><span class="pa-spatial-copy"><strong>${escapeHtml(match.communityName)}</strong><span class="pa-spatial-meta">${meta}</span>${summary}</span><span class="pa-spatial-arrow" aria-hidden="true">${icon('arrow')}</span></button></li>`;
+  }
+  return `<li><div class="pa-spatial-static"><strong>${escapeHtml(match.communityName)}</strong><span class="pa-spatial-meta">${meta}</span></div></li>`;
+ }).join('');
+ return wrap(`<section class="pa-report-section pa-spatial">
+  <h2 class="pa-section-title">${sectionTitle} <span class="pa-hint">${matches.length} 条</span></h2>
+  <p class="pa-spatial-note">以「${label}」为中心按直线距离召回：名称对不上、但位置在 500 米内的记录也会出现在这里${coarseWarn}。</p>
+  <ul class="pa-spatial-list">${rows}</ul>
+  <p class="pa-spatial-note">历史资料不代表当前状态；直线距离不是步行距离。</p>
+ </section>`);
+}
+
 function photoLocationCard(report){
  const location=report.location;
  const label=report.communityLabel||(location&&location.label)||'';
@@ -722,6 +974,7 @@ function paOverview(report,model){
   ${model.score==null?'':paBar(model.score,'pa-total-bar')}
  </section>
  ${photoLocationCard(report)}
+ ${spatialSection(report,true)}
  <div class="pa-wrap">
   <section class="pa-photo-block"><div class="pa-title-row"><h2 class="pa-section-title">整屋照片</h2>${photos.length>1?'<span class="pa-hint">点缩略图或滑动大图</span>':''}</div>${paGallery(photos,false)}</section>
   <section class="pa-report-section"><h2 class="pa-section-title">整屋评价</h2><div class="pa-text">${evaluation.map(text=>'<p>'+e(text)+'</p>').join('')}</div></section>
@@ -894,6 +1147,8 @@ function photoReport(report){
  return `
   <div class="pr-title"><div>${report.demo?'<span class="pr-kicker">示例报告</span>':''}<h1>${escapeHtml(report.demo?(report.sampleRooms?'房屋照片分析':'客厅照片分析'):report.title||'照片分析报告')}</h1></div><div id="save-state" aria-live="polite">${photoSaveMarkup(report)}</div></div>
   ${scorePanel(report,photos.length,observations.length)}
+  ${photoLocationCard(report)}
+  ${spatialSection(report)}
   ${!report.demo&&report.summary?`<p class="pr-phenomenon">${escapeHtml(report.summary)}</p>`:''}
   <div class="pr-section-title"><h2>现场核实清单</h2><span>${observations.length} 项</span></div>
   ${observations.length?observations.map((observation,index)=>photoIssue(report,observation,index,photos)).join(''):'<p class="pr-empty">本次照片未识别到明确待核实项。</p>'}
@@ -988,6 +1243,7 @@ function communityReport(report){
   <div class="cr-hero-meta"><span>${report.items.length} 条历史问题记录</span><span class="cr-save-state" id="save-state" aria-live="polite">${communitySaveMarkup(report)}</span></div>
   <button type="button" class="btn secondary cr-map" data-action="show-community-location">${icon('pin')}在地图上查看小区</button>
  </div></section>
+ ${spatialSection(report)}
  ${report.items.map(communityIssue).join('')}
  <details class="cr-more"><summary>更多操作 ${communityChevron}</summary><div><button class="btn secondary" data-action="download">导出 JSON</button><button class="btn secondary" data-action="print">打印 / PDF</button></div></details>`;
 }
@@ -998,11 +1254,17 @@ function openViewer(src,title){zoom=1;$('viewer-image').src=src;$('viewer-image'
 function updateZoom(){$('viewer-image').style.width=zoom*100+'%';$('zoom-label').textContent=Math.round(zoom*100)+'%';$('zoom-out').disabled=zoom<=1;$('zoom-in').disabled=zoom>=3;}
 $('zoom-in').onclick=()=>{zoom=Math.min(3,zoom+.5);updateZoom();};$('zoom-out').onclick=()=>{zoom=Math.max(1,zoom-.5);updateZoom();};
 function download(){const report=state.report;if(!report)return;const copy=structuredClone(report.type==='photo'?paFullReportData(report):report);copy.exportedAt=new Date().toISOString();const blob=new Blob([JSON.stringify(copy,null,2)],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='房小查-'+report.title.replace(/[\\/:*?"<>|]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('已导出 JSON 报告，可用于留存');}
-document.addEventListener('click',async event=>{const target=event.target.closest('button,a');if(!target||target.disabled)return;if(target.dataset.action?.startsWith('pa-')){paAction(target);return;}if(target.hasAttribute('data-close')){target.closest('dialog').close();return;}if(target.dataset.tab){navigate(target.dataset.tab);return;}if(target.dataset.remove){if(state.job){toast('请先取消分析再调整照片');return;}state.photos=state.photos.filter(p=>p.id!==target.dataset.remove);render();return;}if(target.dataset.view){const photo=state.photos.find(p=>p.id===target.dataset.view);if(photo)openViewer(photo.dataUrl,photo.name);return;}if(target.dataset.reportPhoto!==undefined){const p=state.report&&paFullReportData(state.report).photos?.[Number(target.dataset.reportPhoto)];if(p)openViewer(p.dataUrl,p.name);return;}if(target.dataset.issue){const item=$(target.dataset.issue);if(item){item.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});item.classList.add('highlight');setTimeout(()=>item.classList.remove('highlight'),1800);}return;}if(target.dataset.example){state.query=target.dataset.example;state.city='上海';await runSearch();return;}if(target.dataset.searchDistrict!==undefined){
+document.addEventListener('click',async event=>{
+ if(state.searchFocused&&!event.target.closest('.loc-search-wrap')){
+  state.searchFocused=false;
+  updateSearchDropdown();
+ }
+ const target=event.target.closest('button,a');if(!target||target.disabled)return;if(target.dataset.action?.startsWith('pa-')){paAction(target);return;}if(target.hasAttribute('data-close')){target.closest('dialog').close();return;}if(target.dataset.tab){navigate(target.dataset.tab);return;}if(target.dataset.remove){if(state.job){toast('请先取消分析再调整照片');return;}state.photos=state.photos.filter(p=>p.id!==target.dataset.remove);render();return;}if(target.dataset.view){const photo=state.photos.find(p=>p.id===target.dataset.view);if(photo)openViewer(photo.dataUrl,photo.name);return;}if(target.dataset.reportPhoto!==undefined){const p=state.report&&paFullReportData(state.report).photos?.[Number(target.dataset.reportPhoto)];if(p)openViewer(p.dataUrl,p.name);return;}if(target.dataset.issue){const item=$(target.dataset.issue);if(item){item.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});item.classList.add('highlight');setTimeout(()=>item.classList.remove('highlight'),1800);}return;}if(target.dataset.ddKey!==undefined){clearTimeout(dropdownTimer);++dropdownSequence;const picked=corpusGroupByKey.get(target.dataset.ddKey);if(picked){recordSearchHistory(picked.name);state.query=picked.name;state.city='上海';state.pickedLocation=null;state.searchFocused=false;openGroupByKey(picked.key);}return;}if(target.dataset.ddQuery!==undefined){state.query=target.dataset.ddQuery;state.city='上海';state.searchFocused=false;await runSearch();return;}if(target.dataset.example){state.query=target.dataset.example;state.city='上海';await runSearch();return;}if(target.dataset.searchDistrict!==undefined){
  state.searchDistrict=target.dataset.searchDistrict;
+ state.city='上海';
  setDistrictFilter(false);
  return;
-}if(target.dataset.candidate!==undefined){chooseCandidate(Number(target.dataset.candidate));return;}if(target.dataset.homeExample){openHomeExample(target.dataset.homeExample);return;}if(target.dataset.openRecord){const report=state.records.find(r=>r.id===target.dataset.openRecord);if(report){state.saveStates.set(report.id,'saved');openReport(report);}return;}if(target.dataset.delete){await deleteRecord(target.dataset.delete);return;}if(target.dataset.filter){state.filter=target.dataset.filter;render();return;}switch(target.dataset.action){
+}if(target.dataset.candidateKey!==undefined){openGroupByKey(target.dataset.candidateKey);return;}if(target.dataset.candidate!==undefined){chooseCandidate(Number(target.dataset.candidate));return;}if(target.dataset.openSpatial){openSpatialRecord(target.dataset.openSpatial);return;}if(target.dataset.homeExample){openHomeExample(target.dataset.homeExample);return;}if(target.dataset.openRecord){const report=state.records.find(r=>r.id===target.dataset.openRecord);if(report){state.saveStates.set(report.id,'saved');openReport(report);}return;}if(target.dataset.delete){await deleteRecord(target.dataset.delete);return;}if(target.dataset.filter){state.filter=target.dataset.filter;render();return;}switch(target.dataset.action){
 case 'home-notices':$('home-notices').showModal();break;
 case 'open-sample-room':
 case 'retry-sample-room':
@@ -1024,9 +1286,33 @@ case 'close-sample-room':
  case 'show-community-location':{
   const report=state.report;
   const picker=window.HomeSafeLocationPicker;
-  if(!report||!picker||!picker.openViewerByName){toast('地图尚未准备好，请稍后再试');break;}
+  if(!report||!picker){toast('地图尚未准备好，请稍后再试');break;}
   const address=[report.district,report.address].filter(Boolean).join(' ');
-  picker.openViewerByName(report.name,address).then(ok=>{if(!ok)toast('没有找到这个小区的坐标，可以先搜索小区名称');});
+  const loc=report.location;
+  if(loc&&Number.isFinite(loc.lng)&&Number.isFinite(loc.lat)&&picker.openViewer){
+   picker.openViewer({label:loc.label||report.name||'小区位置',address:loc.address||address,lng:loc.lng,lat:loc.lat})
+    .catch(err=>toast(err?.message||'地图打开失败，请检查高德 Key 与网络'));
+   break;
+  }
+  // 优先复用本地坐标库（0 额外高德地理编码请求、秒开且绝不同名串区）
+  const spatial=window.HomeSafeSpatial;
+  if(spatial&&typeof spatial.locateRecord==='function'&&picker.openViewer&&Array.isArray(report.items)){
+   if(spatial.status?.()==='loading'&&typeof spatial.ready==='function')await spatial.ready();
+   let anchor=null;
+   for(const item of report.items){
+    if(item?.id){anchor=spatial.locateRecord(item.id);if(anchor)break;}
+   }
+   if(anchor&&Number.isFinite(anchor.lng)&&Number.isFinite(anchor.lat)){
+    picker.openViewer({label:report.name||anchor.communityName||'小区位置',address,lng:anchor.lng,lat:anchor.lat})
+     .catch(err=>toast(err?.message||'地图打开失败，请检查高德 Key 与网络'));
+    break;
+   }
+  }
+  if(!picker.openViewerByName){toast('地图尚未准备好，请稍后再试');break;}
+  toast('正在定位小区位置…');
+  picker.openViewerByName(report.name,address,report.city)
+   .then(ok=>{if(!ok)toast('没有找到这个小区的坐标，可以先搜索小区名称');})
+   .catch(err=>toast(err?.message||'地图打开失败，请检查高德 Key、安全密钥与网络'));
   break;
  }
 case 'tag-open':openPhotoTag();break;
@@ -1041,10 +1327,19 @@ case 'location-status':
   openMapPicker();break;
  case 'tag-map':
   openTagMapPicker();break;
+ case 'tag-focus-input':
+  $('photo-tag-name')?.focus({preventScroll:true});break;
+case 'clear-search-history':
+ state.searchHistory=[];
+ updateSearchDropdown();break;
+case 'search-all-districts':
+ state.searchDistrict='';
+ state.searchFocused=false;
+ await runSearch();break;
 case 'clear-community-search':
- ++searchSequence;
- Object.assign(state,{query:'',results:[],searched:false,searching:false,searchDistrict:'',districtExpanded:false});
- render();$('query').focus();break;
+ clearTimeout(dropdownTimer);++dropdownSequence;++searchSequence;
+ Object.assign(state,{city:'上海',query:'',pickedLocation:null,results:[],searched:false,searching:false,districtExpanded:false,searchFocused:true});
+ render();$('query')?.focus();updateSearchDropdown();break;
 case 'open-photo-confirm':
  if(!state.uploadInitialized){
   state.uploadInitialized=true;
@@ -1061,9 +1356,30 @@ case 'album':
  $('album').dataset.room=state.uploadRoom;
  $('album').click();break;case 'camera':$('camera').click();break;case 'help':$('help').showModal();break;case 'back':if(state.report?.type==='photo'&&paRoute.view==='full')history.back();else back();break;case 'analyze':if(state.photos.some(photo=>photo.sample)){await analyze(true,state.photos.map(photo=>photo.room));break;}if(window.HomeSafePhotoService&&state.photos.length){$('service-label').textContent=window.HomeSafePhotoService.label||'DeepSeek（deepseek-flash）';$('consent').showModal();}else await analyze(false);break;case 'confirm-analyze':$('consent').close();await analyze(false);break;case 'demo':await analyze(true);break;case 'cancel':cancelJob();break;case 'clear-photo-error':state.photoError='';render();break;case 'continue-search':navigate('search');break;case 'reload-records':await loadRecords();break;case 'save':if(state.report)await saveReport(state.report);break;case 'download':download();break;case 'print':window.print();break;}});
 document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&state.page==='search'&&state.searchFocused){event.preventDefault();state.searchFocused=false;updateSearchDropdown();return;}
  if(event.key==='Escape'&&state.page==='search'&&state.districtExpanded){event.preventDefault();setDistrictFilter(false);}
 });
-document.addEventListener('input',event=>{if(event.target.id==='query')state.query=event.target.value;if(event.target.id==='city')state.city=event.target.value;});
+document.addEventListener('focusin',event=>{
+ if(event.target&&event.target.id==='query'&&state.page==='search'){
+  if(state.districtExpanded){
+   state.districtExpanded=false;
+   const panel=$('district-filter-panel');
+   if(panel)panel.hidden=true;
+   $('header-district-toggle')?.setAttribute('aria-expanded','false');
+   $('district-filter-toggle')?.setAttribute('aria-expanded','false');
+  }
+  state.searchFocused=true;
+  updateSearchDropdown();
+ }
+});
+document.addEventListener('input',event=>{
+ if(event.target.id==='query'){
+  state.query=event.target.value;
+  state.city=$('city')?.value||'上海';
+  if(state.page==='search'){state.searchFocused=true;scheduleSearchDropdown();}
+ }
+ if(event.target.id==='city')state.city=event.target.value;
+});
 document.addEventListener('submit',event=>{if(event.target.id==='search-form'){event.preventDefault();state.city=$('city').value;state.query=$('query').value;runSearch();}});
 for(const id of ['album','camera']){
  $(id).addEventListener('change',event=>{
@@ -1079,4 +1395,10 @@ window.addEventListener('beforeunload',event=>{if(state.job||state.reading||samp
 let printDetails=[];
 window.addEventListener('beforeprint',()=>{printDetails=[...document.querySelectorAll('.cr-card details,.pr-detail,.pr-other')].filter(d=>!d.open);printDetails.forEach(d=>d.open=true);});
 window.addEventListener('afterprint',()=>{printDetails.forEach(d=>d.open=false);printDetails=[];});
+// 空间索引是异步加载的：就绪后如果正停在报告页或选点搜索结果页，补渲染一次，让「正在匹配…」变成结果。
+if(window.HomeSafeSpatial&&typeof window.HomeSafeSpatial.onChange==='function'){
+ window.HomeSafeSpatial.onChange(()=>{
+  if((state.page==='report'&&state.report)||(state.page==='search'&&state.pickedLocation))render();
+ });
+}
 render();loadRecords();

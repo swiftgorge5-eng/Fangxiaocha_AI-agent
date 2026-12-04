@@ -8,6 +8,7 @@
  * -> 只保留像小区的点，按距离升序。拿不到就抛错，由界面提示手动填写。
  */
 import { loadAmap, type AmapNamespace } from "../ui/map/amap.ts";
+import { wgs84ToGcj02 } from "../ui/map/gcj02.ts";
 import { collectPosition, combineSamples, type PositionSample } from "../ui/map/geolocate.ts";
 import { searchNearbyCommunities } from "./amap-nearby.ts";
 
@@ -21,24 +22,28 @@ const SEARCH_RADIUS_M = 2_000;
 const MAX_CANDIDATES = 5;
 
 export function toAmapPosition(namespace: AmapNamespace, sample: PositionSample): Promise<[number, number]> {
-  if (!namespace.convertFrom) return Promise.resolve([sample.lng, sample.lat]);
-  return new Promise((resolve, reject) => {
+  // 兜底：本地换算。绝不能把 WGS-84 直接当 GCJ-02 —— 在上海会偏约 500 米，
+  // 正好是整个 500 米召回半径的量级。
+  const fallback = (): [number, number] => wgs84ToGcj02(sample.lng, sample.lat);
+
+  if (typeof namespace.convertFrom !== "function") return Promise.resolve(fallback());
+
+  return new Promise<[number, number]>((resolve) => {
     let settled = false;
-    const timer = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error("坐标转换超时"));
-      }
-    }, 5_000);
-    namespace.convertFrom([sample.lng, sample.lat], "gps", (status, result) => {
+    const finish = (value?: [number, number]) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      resolve(value ?? fallback());
+    };
+    const timer = window.setTimeout(() => finish(), 5_000);
+    namespace.convertFrom([sample.lng, sample.lat], "gps", (status, result) => {
       const location = status === "complete" ? result.locations?.[0] : undefined;
       if (location && Number.isFinite(location.lng) && Number.isFinite(location.lat)) {
-        resolve([location.lng, location.lat]);
+        finish([location.lng, location.lat]);
       } else {
-        reject(new Error("坐标转换失败"));
+        // 转换失败不再整条链路报错：退回本地算法，定位功能仍然可用。
+        finish();
       }
     });
   });
@@ -46,7 +51,10 @@ export function toAmapPosition(namespace: AmapNamespace, sample: PositionSample)
 
 async function nearby(signal?: AbortSignal): Promise<NearbyCommunity[]> {
   const namespace = await loadAmap();
-  const { samples, errorCode } = await collectPosition({ maxSamples: 3, maxWaitMs: 3_500 }, signal);
+  const { samples, errorCode } = await collectPosition(
+    { maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true },
+    signal,
+  );
   if (samples.length === 0) {
     const error = new Error(errorCode === 1 ? "浏览器拒绝了定位权限" : "拿不到当前位置");
     (error as Error & { code?: number }).code = errorCode;

@@ -7,7 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:deploy": "node scripts/check-deploy-env.mjs && tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test --test-isolation=none \"src/**/*.test.mjs\"",
+    "test:watch": "node --test --test-isolation=none --watch \"src/**/*.test.mjs\"",
+    "coords:extract": "node tools/coords/extract.mjs",
+    "coords:backfill": "node --env-file=.env.local tools/coords/backfill.mjs",
+    "coords:build": "node tools/coords/build.mjs",
+    "coords:check": "node tools/coords/check.mjs",
+    "coords:qa": "node tools/coords/build.mjs && node tools/coords/check.mjs --strict",
+    "coords:full": "node --env-file=.env.local tools/coords/backfill.mjs && node tools/coords/build.mjs && node tools/coords/check.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

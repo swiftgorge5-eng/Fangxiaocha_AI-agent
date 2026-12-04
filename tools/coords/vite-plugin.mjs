@@ -1,0 +1,38 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(HERE, "../..");
+const COORDS_URL_PATH = "/data/community-coords.json";
+const COORDS_FILE = path.join(PROJECT_ROOT, "data", "community-coords.json");
+
+/**
+ * 把构建期产物 `data/community-coords.json` 暴露给 Vite dev / preview 与 dist/。
+ * 产物不存在时不报错（运行时会静默降级为隐藏空间区块）。
+ */
+export function serveSpatialCoordsArtifact() {
+  const middleware = (_req, res, next) => {
+    if (!fs.existsSync(COORDS_FILE)) return next();
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache");
+    fs.createReadStream(COORDS_FILE).pipe(res);
+  };
+
+  return {
+    name: "serve-spatial-coords-artifact",
+    configureServer(server) {
+      server.middlewares.use(COORDS_URL_PATH, middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(COORDS_URL_PATH, middleware);
+    },
+    writeBundle(options) {
+      if (!fs.existsSync(COORDS_FILE)) return;
+      const outDir = options?.dir ? path.resolve(options.dir) : path.join(PROJECT_ROOT, "dist");
+      const target = path.join(outDir, "data", "community-coords.json");
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(COORDS_FILE, target);
+    },
+  };
+}

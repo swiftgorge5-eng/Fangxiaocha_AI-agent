@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   bestAccuracy,
+  classifyQuality,
   collectPosition,
   combineSamples,
   distanceMeters,
@@ -112,4 +113,70 @@ test("collectPosition 把浏览器错误码带回来", async () => {
   const result = await collectPosition({ maxWaitMs: 50 }, undefined, fake);
   assert.equal(result.samples.length, 0);
   assert.equal(result.errorCode, 1);
+});
+
+test("质量分级：30 米内 good，100 米内 fair，超过 poor", () => {
+  assert.equal(classifyQuality(12), "good");
+  assert.equal(classifyQuality(30), "good");
+  assert.equal(classifyQuality(31), "fair");
+  assert.equal(classifyQuality(100), "fair");
+  assert.equal(classifyQuality(101), "poor");
+  assert.equal(classifyQuality(null), null);
+  assert.equal(classifyQuality(0), null);
+  assert.equal(classifyQuality(Number.NaN), null);
+});
+
+test("已经足够准就提前收工，不硬等三个样本", async () => {
+  let calls = 0;
+  const fake = {
+    watchPosition(success) {
+      calls += 1;
+      success({ coords: { longitude: 121.4, latitude: 31.2, accuracy: 12 } });
+      return 3;
+    },
+    clearWatch() {},
+  };
+  const result = await collectPosition({ maxSamples: 3, maxWaitMs: 500 }, undefined, fake);
+  assert.equal(calls, 1);
+  assert.equal(result.samples.length, 1);
+  assert.equal(result.phase, "fine");
+  assert.equal(result.quality, "good");
+});
+
+test("精细阶段拿不到时，coarseFallback 会用粗定位再试一次", async () => {
+  let calls = 0;
+  const highAccuracyFlags = [];
+  const fake = {
+    watchPosition(success, _error, options) {
+      calls += 1;
+      highAccuracyFlags.push(options?.enableHighAccuracy);
+      if (calls === 1) return 1; // 第一阶段：浏览器一直不回调，只能等超时
+      success({ coords: { longitude: 121.4, latitude: 31.2, accuracy: 300 } });
+      return 2;
+    },
+    clearWatch() {},
+  };
+  const result = await collectPosition({ maxWaitMs: 20, coarseFallback: true, coarseWaitMs: 20 }, undefined, fake);
+  assert.equal(calls, 2);
+  assert.deepEqual(highAccuracyFlags, [true, false]);
+  assert.equal(result.samples.length, 1);
+  assert.equal(result.phase, "coarse");
+  assert.equal(result.quality, "poor");
+});
+
+test("拒绝授权（错误码 1）不做粗定位重试", async () => {
+  let calls = 0;
+  const fake = {
+    watchPosition(_success, error) {
+      calls += 1;
+      error({ code: 1 });
+      return 1;
+    },
+    clearWatch() {},
+  };
+  const result = await collectPosition({ maxWaitMs: 20, coarseFallback: true }, undefined, fake);
+  assert.equal(calls, 1);
+  assert.equal(result.errorCode, 1);
+  assert.equal(result.phase, "none");
+  assert.equal(result.quality, null);
 });
