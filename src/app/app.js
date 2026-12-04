@@ -510,12 +510,11 @@ function searchDropdownMarkup(){
  const district=state.searchDistrict;
  if(!q){
   const historyRows=state.searchHistory.map(term=>`<button type="button" class="loc-dd-item" data-dd-query="${escapeHtml(term)}"><span class="loc-dd-icon">${icon('clock')}</span><span class="loc-dd-copy"><strong>${escapeHtml(term)}</strong></span></button>`).join('');
-  const pool=district?corpusGroups.filter(g=>districtLabel(g)===district):corpusGroups;
-  const featured=district
-   ?pool.slice(0,6)
-   :['中远两湾城','浦江颐城尚院','荻泾花园','世博家园','新城花园'].map(name=>pool.find(g=>g.name===name)).filter(Boolean);
-  const suggestTitle=district?`${escapeHtml(district)}已收录小区`:'常见已收录小区';
-  const suggestRows=featured.map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('house')}</span><span class="loc-dd-copy"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条记录</small></span></button>`).join('');
+  const pool=(district?corpusGroups.filter(g=>districtLabel(g)===district):corpusGroups)
+   .slice()
+   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  const suggestTitle=district?`${escapeHtml(district)}全部已收录小区（${pool.length}）`:`全部已收录小区（${pool.length}）`;
+  const suggestRows=pool.map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('house')}</span><span class="loc-dd-copy"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条记录</small></span></button>`).join('');
   const footer=state.searchHistory.length?'<div class="loc-dd-foot"><button type="button" class="loc-dd-clear" data-action="clear-search-history">清空搜索历史记录</button></div>':'';
   return `${historyRows?`<div class="loc-dd-group"><p class="loc-dd-label">最近搜索</p>${historyRows}</div>`:''}
    ${suggestRows?`<div class="loc-dd-group"><p class="loc-dd-label">${suggestTitle}</p>${suggestRows}</div>`:''}
@@ -528,7 +527,7 @@ function searchDropdownMarkup(){
    ?`<button type="button" class="loc-dd-all" data-action="search-all-districts">在全上海找到 ${matchedAll.length} 个结果，点此不限区域查看</button>`:'';
   return `<div class="loc-dd-empty"><p>未找到相关小区，请尝试修改小区名称或补充所在城市。</p>${fallbackBtn}</div>`;
  }
- const rows=matched.slice(0,8).map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('search')}</span><span class="loc-dd-copy"><span class="loc-dd-title"><strong>${highlightCommunityName(group.name,q)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条历史记录</small></span></button>`).join('');
+ const rows=matched.map(group=>`<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('search')}</span><span class="loc-dd-copy"><span class="loc-dd-title"><strong>${highlightCommunityName(group.name,q)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条历史记录</small></span></button>`).join('');
  return `<div class="loc-dd-group"><p class="loc-dd-label">${district?`${escapeHtml(district)}匹配结果`:'匹配小区'}（${matched.length}）</p>${rows}</div>`;
 }
 function updateSearchDropdown(){
@@ -559,10 +558,20 @@ function searchResults(){
   return '<div class="progress" role="status"><div class="row"><span class="spinner"></span>正在匹配小区名称…</div></div>';
  }
  if(!state.searched){
-  const pool=state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict).slice(0,6):null;
-  const chips=pool?pool.map(g=>g.name):['中远两湾城','浦江颐城尚院','荻泾花园'];
-  const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'从已收录的小区开始';
-  return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>`;
+  const cityTag=escapeHtml((state.city||'上海').replace(/市$/u,'')||'上海');
+  const pool=(state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict):corpusGroups)
+   .slice()
+   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'全部已收录小区';
+  const cards=pool.map(group=>`<button class="loc-card" data-candidate-key="${escapeHtml(group.key)}">
+   <span class="loc-building">${icon('house')}</span>
+   <span class="loc-label"><span class="loc-title-row"><strong>${escapeHtml(group.name)}</strong></span><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
+   <span class="loc-card-side"><span>${group.records.length} 条历史记录</span>${icon('arrow')}</span>
+  </button>`).join('');
+  return `<div class="loc-section">
+   <h2 aria-live="polite">${title} <span>${pool.length}</span></h2>
+   <button class="loc-filter-trigger" id="district-filter-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel">${cityTag} · ${escapeHtml(state.searchDistrict||'全部区')} <span aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>
+  </div><div class="loc-results">${cards}</div>`;
  }
  const spatialBlock=searchSpatialSection();
  const cards = state.results.flatMap((group,index)=>{
@@ -611,7 +620,7 @@ function groupMatches(query,city,district=''){
  if(clean(city).replace(/市$/,'')!=='上海')return [];
  const svc=window.HomeSafeFuzzySearch;
  if(svc&&typeof svc.search==='function'){
-  return svc.search(corpusGroups,query,{city,district:district||undefined}).map(hit=>({...hit.group,_matchReason:hit.reason,_matchScore:hit.score}));
+  return svc.search(corpusGroups,query,{city,district:district||undefined,limit:0}).map(hit=>({...hit.group,_matchReason:hit.reason,_matchScore:hit.score}));
  }
  const q=clean(query);
  if(!q)return [];
