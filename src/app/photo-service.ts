@@ -9,8 +9,16 @@
  * 这里多做三件事：把 dataUrl 还原成裸 base64 交给观察器、按类别翻译成人能读的
  * 风险/可见项、并且**不给分数**（我们的分数规则未校准，宁可不给，也不编一个）。
  */
-import { CoreError } from "../core/errors.ts";
-import { createPhotoObserver } from "../photo/index.ts";
+import type { PhotoObservationResult } from "../core/types.internal.ts";
+import type { PhotoRoom } from "../photo/prompt.ts";
+import type { CrossRoomObservation } from "../photo/validate.ts";
+import { resolvePhotoRooms } from "./photo-rooms.ts";
+import { verificationObservations } from "./verification.ts";
+
+interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
+  photoRooms?: PhotoRoom[];
+  crossRoomObservations?: CrossRoomObservation[];
+}
 
 interface ServicePhoto {
   id: string;
@@ -26,7 +34,7 @@ interface ServiceInput {
 }
 
 interface ReportObservation {
-  type: "risk" | "pending";
+  type: "risk" | "pending" | "unassessable";
   title: string;
   phenomenon: string;
   limitation: string;
@@ -38,6 +46,16 @@ interface ReportVisible {
   title: string;
   text: string;
   photoIndex: number;
+}
+
+interface ReportCrossRoomEvidence {
+  photoIndex: number;
+  phenomenon: string;
+}
+
+interface ReportCrossRoomObservation {
+  evidence: ReportCrossRoomEvidence[];
+  verification: string;
 }
 
 const CATEGORY_COPY = {
@@ -77,22 +95,85 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
   return { id: photo.id, mimeType: match[1], data: match[2] };
 }
 
-let apiKey = "";
+const API_ERROR_MESSAGES: Record<string, string> = {
+  SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
+  UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
+  UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
+  INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
+  PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
+};
 
-function friendlyError(error: unknown): Error {
-  if (error instanceof CoreError) {
-    if (error.code === "KEY_REQUIRED") return new Error("模型服务商拒绝了这个 Key（无效或权限不足）。");
-    if (error.code === "TIMEOUT") return new Error("模型响应超时，照片已发送但没有拿到结果。");
-    if (error.code === "CANCELLED") return new Error("分析已取消。");
-    if (error.code === "INVALID_PREPARED_PHOTOS") return new Error("没有可分析的照片。");
-    return new Error("模型没有返回可用的结果，请稍后重试。");
+async function responseError(response: Response): Promise<Error> {
+  let code = "";
+  try {
+    const payload = await response.json() as { code?: unknown };
+    if (typeof payload.code === "string") code = payload.code;
+  } catch {
+    // A static host or unavailable local middleware need not return JSON.
   }
-  return error instanceof Error ? error : new Error("分析未完成");
+  const message = API_ERROR_MESSAGES[code];
+  return new Error(typeof message === "string"
+    ? message
+    : "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
 }
 
-function buildReport(photos: ServicePhoto[], result: Awaited<ReturnType<ReturnType<typeof createPhotoObserver>>>) {
+function isObservationResult(value: unknown): value is PhotoObservationWithRoomsResult {
+  if (!value || typeof value !== "object") return false;
+  const observations = (value as { observations?: unknown }).observations;
+  return Array.isArray(observations) && observations.every((row) =>
+    row && typeof row === "object" &&
+    typeof row.photoId === "string" && typeof row.category === "string" &&
+    typeof row.state === "string" && Array.isArray(row.evidence) &&
+    row.evidence.every((item: unknown) => typeof item === "string"));
+}
+
+/**
+ * 把模型给的跨房间对照映射到本报告的照片下标。
+ * 展示层只认「两张不同照片 + 两个不同已知空间」的条目，其余整条丢弃。
+ */
+function buildCrossRoomObservations(
+  photos: ServicePhoto[],
+  indexById: Map<string, number>,
+  result: PhotoObservationWithRoomsResult,
+): ReportCrossRoomObservation[] {
+  const roomById = new Map<string, string>();
+  for (const row of Array.isArray(result.photoRooms) ? result.photoRooms : []) {
+    if (row && typeof row.photoId === "string" && typeof row.room === "string" && row.room !== "unknown") {
+      roomById.set(row.photoId, row.room);
+    }
+  }
+
+  const list: ReportCrossRoomObservation[] = [];
+  for (const row of Array.isArray(result.crossRoomObservations) ? result.crossRoomObservations : []) {
+    if (!row || typeof row !== "object") continue;
+    const verification = typeof row.verification === "string" ? row.verification.trim() : "";
+    if (!verification) continue;
+
+    const evidence: ReportCrossRoomEvidence[] = [];
+    const seen = new Set<number>();
+    const rooms = new Set<string>();
+    for (const entry of Array.isArray(row.evidence) ? row.evidence : []) {
+      if (!entry || typeof entry !== "object" || typeof entry.photoId !== "string") continue;
+      const photoIndex = indexById.get(entry.photoId);
+      if (photoIndex === undefined || seen.has(photoIndex)) continue;
+      const phenomenon = typeof entry.phenomenon === "string" ? entry.phenomenon.trim() : "";
+      if (!phenomenon) continue;
+      const room = roomById.get(entry.photoId) ?? (photos[photoIndex]?.room ?? "").trim();
+      if (!room || room === "unknown" || room === "未分类") continue;
+      seen.add(photoIndex);
+      rooms.add(room);
+      evidence.push({ photoIndex, phenomenon });
+    }
+
+    if (evidence.length >= 2 && rooms.size >= 2) list.push({ evidence, verification });
+  }
+  return list;
+}
+
+export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const observations: ReportObservation[] = [];
+  const limitations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
 
   for (const row of result.observations) {
@@ -109,8 +190,9 @@ function buildReport(photos: ServicePhoto[], result: Awaited<ReturnType<ReturnTy
         visible.push({ title: `${where} · ${copy.label}`, text: evidence, photoIndex });
         continue;
       }
+      // present 表示画面中确有可见迹象；原因未知时保留现象与对应核查动作。
       observations.push({
-        type: "risk",
+        type: "pending",
         title: `${where} · ${copy.label}`,
         phenomenon: evidence,
         limitation: copy.limitation,
@@ -129,63 +211,76 @@ function buildReport(photos: ServicePhoto[], result: Awaited<ReturnType<ReturnTy
       continue;
     }
 
-    // unknown 不是“优势”，也不能算风险：作为待现场核实的一项留给用户。
-    observations.push({
-      type: "pending",
+    // unknown（含自动补齐）只说明画面限制，不计待核实，也不进入现场清单。
+    limitations.push({
+      type: "unassessable",
       title: `${where} · ${copy.label}无法判断`,
       phenomenon: evidence,
       limitation: copy.limitation,
-      advice: copy.advice,
+      advice: "",
       photoIndex,
     });
   }
 
+  const pendingCount = verificationObservations({ observations }).length;
   const summary = photos.length
-    ? `已记录 ${photos.length} 张照片的可见现象，其中 ${observations.length} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
+    ? `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
     : "本次没有可分析的照片。";
 
   return {
     observations,
+    limitations,
     visible,
     summary,
     // 我们的规则分数未经数据校准，界面上的“风险指数”宁可不给。
     overallScore: null as number | null,
+    photoRooms: result.photoRooms ?? [],
+    crossRoomObservations: buildCrossRoomObservations(photos, indexById, result),
   };
 }
 
 export interface HomeSafePhotoService {
   label: string;
-  getKey(): string;
-  setKey(value: string): void;
   run(input: ServiceInput): Promise<ReturnType<typeof buildReport>>;
+  resolveRooms: typeof resolvePhotoRooms;
 }
 
 export function installPhotoService(): HomeSafePhotoService {
-  const observer = createPhotoObserver({ provider: "deepseek", timeoutMs: 120_000 });
   const service: HomeSafePhotoService = {
-    label: "DeepSeek（deepseek-flash，使用你自己的 Key）",
-    getKey: () => apiKey,
-    setKey: (value: string) => {
-      apiKey = value.trim();
-    },
+    label: "DeepSeek（deepseek-flash，由开发者本机配置）",
+    resolveRooms: resolvePhotoRooms,
     async run({ photos, signal }) {
-      if (!apiKey) throw new Error("还没有填入模型 Key。");
       const prepared = photos.map(toPrepared);
       if (prepared.some((photo) => photo === null) || prepared.length === 0) {
         throw new Error("照片读取失败，请重新选择后再试。");
       }
+
+      let response: Response;
       try {
-        const result = await observer({
-          photos: prepared as { id: string; mimeType: string; data: string }[],
-          apiKey,
-          // 契约里的字面量字段；观察器按自己的 provider 配置走。
-          provider: "gemini",
+        response = await fetch("/api/photo-observations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          redirect: "error",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
           signal: signal ?? new AbortController().signal,
+          body: JSON.stringify({ photos: prepared }),
         });
-        return buildReport(photos, result);
       } catch (error) {
-        throw friendlyError(error);
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        throw new Error("本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
       }
+      if (!response.ok) throw await responseError(response);
+
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("模型没有返回可用的结果，请稍后重试。");
+      }
+      if (!isObservationResult(result)) throw new Error("模型没有返回可用的结果，请稍后重试。");
+      return buildReport(photos, result);
     },
   };
   const scope = window as unknown as { HomeSafePhotoService?: HomeSafePhotoService };
