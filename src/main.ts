@@ -9,6 +9,7 @@
  */
 import "./app/app.css";
 import "./app/location-picker.css";
+import "./app/redesign.css";
 import { installCommunityService } from "./app/community-service.ts";
 import { installLocationPicker } from "./app/location-picker.ts";
 import { installPhotoService } from "./app/photo-service.ts";

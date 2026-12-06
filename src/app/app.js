@@ -1,4 +1,6 @@
-import { verificationObservations } from "./verification.ts";
+import { normalizeSampleRooms, filterRecords } from './sample-view-model.mjs';
+
+import { verificationObservations } from "./verification.ts";
 'use strict';
 import { runSampleRoom } from './sample-room.ts';
 import { REPORT_RULES } from '../core/report-rules.ts';
@@ -14,12 +16,12 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const clean=value=>String(value??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 const formatTime=value=>new Date(value).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-const state={tab:'photo',page:'photo',confirmingPhotos:false,photos:[],uploadInitialized:false,uploadRoom:'',photoCommunity:'',photoPlace:null,photoError:'',reading:false,job:null,photoReport:null,city:'上海',query:'',searchDistrict:'',districtExpanded:false,searched:false,results:[],searchSession:uid(),searchReports:new Map(),records:[],recordsLoading:true,recordError:'',filter:'all',report:null,origin:null,scroll:{photo:0,search:0,records:0},saveStates:new Map()};
+const state={tab:'home',page:'home',confirmingPhotos:false,photos:[],uploadInitialized:false,uploadRoom:'',photoCommunity:'',photoPlace:null,photoError:'',reading:false,job:null,photoReport:null,city:'上海',query:'',searchDistrict:'',districtExpanded:false,searched:false,results:[],searchSession:uid(),searchReports:new Map(),records:[],recordsLoading:true,recordError:'',filter:'all',recordType:'all',report:null,origin:null,scroll:{home:0,photo:0,search:0,records:0,assistant:0},chat:[],saveStates:new Map()};
 let dbPromise,toastTimer,toastCallback,zoom=1,searchSequence=0;
 const sampleRoom={controller:null,result:null,message:''};
 function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('当前浏览器不支持本机记录'));return;}const request=indexedDB.open('homesafe-mobile-v1',1);request.onupgradeneeded=()=>request.result.createObjectStore('reports',{keyPath:'id'});request.onsuccess=()=>{const result=request.result;result.onversionchange=()=>{result.close();dbPromise=null;};resolve(result);};request.onerror=()=>{dbPromise=null;reject(request.error);};request.onblocked=()=>{dbPromise=null;reject(new Error('请关闭其他打开的本页面后重试'));};});return dbPromise;}
 async function storage(mode,operation){const database=await db();return new Promise((resolve,reject)=>{const tx=database.transaction('reports',mode);let result;const request=operation(tx.objectStore('reports'));request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error||new Error('存储操作未完成'));tx.onerror=()=>reject(tx.error||new Error('存储失败'));});}
-async function loadRecords(){state.recordsLoading=true;state.recordError='';if(state.page==='records')render();try{state.records=await storage('readonly',store=>store.getAll());}catch(error){state.recordError='本机记录读取失败，请确认浏览器允许保存站点数据后重试。';}finally{state.recordsLoading=false;if(state.page==='records'||state.page==='photo')render();}}
+async function loadRecords(){state.recordsLoading=true;state.recordError='';if(state.page==='records')render();try{state.records=await storage('readonly',store=>store.getAll());}catch(error){state.recordError='本机记录读取失败，请确认浏览器允许保存站点数据后重试。';}finally{state.recordsLoading=false;if(state.page==='records'||state.page==='photo'||state.page==='home')render();}}
 async function saveReport(report){const existing=state.saveStates.get(report.id);if(existing==='saving'||existing==='saved')return;state.saveStates.set(report.id,'saving');updateSave();try{await storage('readwrite',store=>store.put(report));state.records=state.records.filter(r=>r.id!==report.id);state.records.push(report);state.saveStates.set(report.id,'saved');}catch(error){state.saveStates.set(report.id,'error');}updateSave();}
 function saveMarkup(report){const status=state.saveStates.get(report.id);if(status==='error')return `<div class="error save-error" role="alert">报告暂未保存，请确认浏览器存储可用。<button class="btn text" data-action="save">重试保存</button></div>`;return `<div class="saved">${status==='saved'?icon('check'):'<span class="spinner"></span>'}${status==='saved'?'已保存到看过的房':'正在保存报告…'}</div>`;}
 function updateSave(){const target=$('save-state');if(target&&state.report)target.innerHTML=state.report.type==='community'?communitySaveMarkup(state.report):photoSaveMarkup(state.report);}
@@ -28,8 +30,9 @@ $('toast-action').onclick=()=>{const action=toastCallback;toastCallback=null;$('
 function header(title){if(title)return `<button class="icon-button page-back" data-action="back" aria-label="返回上一页">${icon('back')}</button><span class="top-title">${title}</span><button class="icon-button" data-action="help" aria-label="使用说明">${icon('info')}</button>`;return `<div class="brand"><span class="brand-logo">${icon('house')}</span>房小查</div><button class="icon-button" data-action="help" aria-label="使用说明">${icon('info')}</button>`;}
 function dismissNotice(){if(!toastCallback){clearTimeout(toastTimer);$('toast').hidden=true;}}
 function focusPage(){ $('main').focus({preventScroll:true}); }
-function navigate(tab){dismissNotice();if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.tab=tab;state.page=tab;state.report=null;state.origin=null;render();window.scrollTo(0,state.scroll[tab]||0);focusPage();}
-function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
+function navigate(tab){dismissNotice();if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.tab=tab;state.page=tab;state.confirmingPhotos=tab==='photo';state.report=null;state.origin=null;render();window.scrollTo(0,state.scroll[tab]||0);focusPage();}
+function openUpload(){if(!state.uploadInitialized){state.uploadInitialized=true;if(!window.HomeSafePhotoService&&!state.photos.length)state.photos=paSamplePhotos(paSampleRooms);}navigate('photo');}
+function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0,section:'visible'});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
 function back(){dismissNotice();const origin=state.origin||{page:state.tab,tab:state.tab,scroll:0};state.page=origin.page;state.tab=origin.tab;state.report=null;state.origin=null;render();window.scrollTo(0,origin.scroll);focusPage();}
 function render(){
  const isReport=state.page==='report';
@@ -43,28 +46,33 @@ function render(){
  $('app').classList.toggle('pa-view',isPhotoAnalysis);
  $('app').classList.toggle('pa-detail',isPhotoAnalysis&&paRoute.view==='room');
  $('header').classList.toggle('pa-header',isPhotoAnalysis);
- const isConfirm=state.page==='photo'&&(state.confirmingPhotos||!!state.job);
- const isHome=state.page==='photo'&&!isConfirm;
+ const isConfirm=state.page==='photo';
+ const isHome=state.page==='home';
+ const isAssistant=state.page==='assistant';
  $('app').classList.toggle('confirm-view',isConfirm);
- $('app').classList.toggle('home-view',isHome);
+ $('app').classList.toggle('assistant-view',isAssistant);
+ $('app').classList.toggle('records-view',state.page==='records');
  const isSearch=state.page==='search';
  $('app').classList.toggle('search-view',isSearch);
  $('header').classList.toggle('location-header',isSearch);
+ $('header').classList.toggle('location-topbar',isHome);
  $('header').innerHTML=header(isReport?(state.report.type==='photo'?'照片分析报告':'小区历史问题'):'');
  $('header').classList.toggle('sub',isReport||isSample);
  if(isSample)$('header').innerHTML=`<button type="button" class="icon-button page-back" data-action="close-sample-room" aria-label="返回首页">${icon('back')}</button><span class="top-title">样板间</span><span></span>`;
  if(isPhotoAnalysis)$('header').innerHTML=paHeader(state.report);
- if(isHome){$('header').innerHTML='<div class="brand"><span class="brand-logo">'+icon('house')+'</span><span class="home-name">房小查</span><span class="brand-subtitle">租房看房助手</span></div><button type="button" class="icon-button home-bell" data-action="home-notices" aria-label="消息通知">'+icon('home-bell')+'</button>';}
+ if(isHome)$('header').innerHTML=`<button class="location-control" type="button" data-tab="search" aria-label="选择当前城市"><span class="circle">${icon('pin')}</span><span class="location-copy"><small lang="en">Location</small><strong lang="en">Yangpu, Shanghai</strong></span></button><div class="header-actions"><button class="circle" type="button" data-action="home-notices" aria-label="通知">${icon('home-bell')}</button><button class="circle profile-avatar" type="button" data-action="about" aria-label="个人中心">${icon('user')}</button></div>`;
  if(isConfirm){
   $('header').classList.add('sub');
   $('header').innerHTML=`<button class="icon-button page-back" data-action="close-photo-confirm" aria-label="返回首页" ${state.reading||state.job?'disabled':''}>${icon('back')}</button><span class="top-title">上传照片</span><span></span>`;
  }
+ if(isAssistant)$('header').innerHTML=`<button class="icon-button page-back" data-tab="home" aria-label="返回首页">${icon('back')}</button><h1>小查助手</h1><button class="icon-button" data-action="help" aria-label="使用说明">${icon('info')}</button>`;
+ if(state.page==='records')$('header').innerHTML=`<button class="icon-button page-back" data-tab="home" aria-label="返回首页">${icon('back')}</button><h1>看房记录</h1><span></span>`;
  if(isSearch){
-  $('header').innerHTML=`<button class="icon-button page-back" data-tab="photo" aria-label="返回首页">${icon('back')}</button><h1>小区查询</h1><span></span>`;
+  $('header').innerHTML=`<button class="icon-button page-back" data-tab="home" aria-label="返回首页">${icon('back')}</button><h1>小区查询</h1><span></span>`;
  }
- $('nav').hidden=isReport||isConfirm||isSample;
- $('nav').innerHTML=[['photo',isHome?'home-nav-camera':'camera','照片分析'],['search','search','小区查询'],['records','record','看过的房']].map(([key,i,label])=>`<button type="button" data-tab="${key}" ${state.tab===key?'aria-current="page"':''}><span class="nav-icon">${icon(i)}</span>${label}</button>`).join('');
- $('main').innerHTML=isSample?sampleRoomPage():isReport?reportPage(state.report):state.page==='search'?searchPage():state.page==='records'?recordsPage():photoPage();
+ $('nav').hidden=isReport||isSample;
+ $('nav').innerHTML=[['home','house','首页'],['search','search','查小区'],['photo','camera','拍照查房'],['records','record','看房记录'],['assistant','spark','小查']].map(([key,i,label])=>key==='photo'?`<button type="button" data-tab="photo" class="camera-nav${state.tab==='photo'?' is-current':''}" aria-label="拍照查房">${icon(i)}</button>`:`<button type="button" data-tab="${key}" ${state.tab===key?'aria-current="page"':''}><span class="nav-icon">${icon(i)}</span><span>${label}</span></button>`).join('');
+ $('main').innerHTML=isSample?sampleRoomPage():isReport?reportPage(state.report):state.page==='search'?searchPage():state.page==='records'?recordsPage():isAssistant?assistantPage():isConfirm?uploadPage():homePage();
  paRestoreGallery();
 }
 function openMapPicker(){
@@ -99,43 +107,46 @@ function analysisButton(){
 
 function homeRecordScore(r){return r.demo?68:(typeof r.score==='number'&&Number.isFinite(r.score)&&r.score>=0&&r.score<=100?r.score:null);}
 const homeExamples=[
- {id:'home-example-one',title:'松庭里 · 5 个空间',date:'2026-11-07',score:68,risks:2,pending:7,thumb:'example-one'},
- {id:'home-example-two',title:'巴黎花园 · 5 个空间',date:'2026-11-06',score:82,risks:1,pending:3,thumb:'example-two'}
+ {id:'home-example-one',title:'松庭里 · 南向一居',image:'samples/sample-01.jpg',date:'2026-11-07',rooms:['客厅'],score:null,risks:2,pending:7},
+ {id:'home-example-two',title:'巴黎花园 · 卧室',image:'samples/sample-03.jpg',date:'2026-11-06',rooms:['卧室'],score:null,risks:1,pending:3}
 ];
 
 function homeRecentCard(report,example=false){
  const photo=report.type==='photo';
- const model=photo?paModel(report):null;
- const cover=example
-  ? `<span class="home-record-thumb ${report.thumb}" aria-hidden="true"></span>`
-  : photo&&report.photos?.[0]?.dataUrl
-   ? `<img src="${escapeHtml(report.photos[0].dataUrl)}" alt="">`
-   : `<span class="home-record-thumb">${icon('house')}</span>`;
- const score=example?report.score:model?.score;
- const tags=(example||photo)?`${score==null?'':`<span class="home-score">${score}分</span>`}<span class="home-risks">${example?report.risks:model.counts[0]} 个风险项</span><span class="home-pending">${example?report.pending:model.counts[2]} 项待核实</span>`:`<span class="home-pending">${report.items?.length||0} 条历史记录</span>`;
- const date=example?report.date:new Date(report.createdAt).toLocaleDateString('sv-SE');
+ const fallback=photo?'samples/sample-02.jpg':'samples/sample-01.jpg';
+ const image=example?report.image:report.homeExample?.image||(photo&&report.photos?.[0]?.dataUrl)||fallback;
  const title=report.title||report.name||'照片分析';
+ const parts=String(title).split(' · ');
+ const name=parts[0];
+ const subtitle=parts.slice(1).join(' · ')||(photo?'照片分析':'小区查询');
+ const meta=`${icon('pin')} ${example||report.demo?'示例报告':(photo?'照片分析报告':'小区历史记录')}`;
  const action=example?`data-home-example="${report.id}"`:`data-open-record="${escapeHtml(report.id)}"`;
- return `<button type="button" class="home-record" ${action}>${cover}<div class="home-record-copy"><h3>${escapeHtml(title)}${report.demo?' <small class="home-example-label">示例</small>':''}</h3><p>${example||photo?'分析时间':'查询时间'}：${escapeHtml(date)}</p><div class="home-record-meta">${tags}</div></div>${icon('arrow','home-record-arrow')}</button>`;
+ return `<button type="button" class="recent-card" ${action}><img src="${escapeHtml(image)}" alt=""><span class="recent-copy"><strong>${escapeHtml(name)}${example?' <small>示例</small>':''}</strong><span>${escapeHtml(subtitle)}</span><small>${meta}</small></span></button>`;
 }
 
 function homePage(){
- const features=[['shield','住房风险评估','结构化识别隐患'],['layers','空间品质分析','采光 · 通风 · 功能'],['home-doc','小区历史问题','真实事件与记录']].map(([glyph,title,detail])=>`<div class="home-feature"><span class="home-feature-icon">${glyph==='home-doc'?icon(glyph):paIcon(glyph)}</span><span><strong>${title}</strong><small>${detail}</small></span></div>`).join('');
  const recent=state.records.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,2);
- const examples=!state.recordsLoading&&!state.recordError&&!recent.length;
+ const showExamples=!state.recordsLoading&&!state.recordError&&!recent.length;
  const recentContent=state.recordsLoading?'<div class="home-loading" role="status"><span class="spinner"></span>正在读取…</div>'
   :state.recordError?'<div class="error" role="alert">读取失败<button class="btn text" data-action="reload-records">重试</button></div>'
-  :`<div class="home-recent">${(examples?homeExamples:recent).map(report=>homeRecentCard(report,examples)).join('')}</div>`;
- return `<section class="home-hero"><span class="home-hero-art" aria-hidden="true"></span><h1>租房之前，<br>先查一查</h1><p>看照片 · 查小区 · 识风险</p></section>
- <div class="home-features">${features}</div>
- <button class="home-primary" type="button" data-action="open-photo-confirm">${icon('home-camera')}<span><strong>上传房源照片分析${icon('home-forward')}</strong><small>支持多空间 · AI 评估房屋风险与品质</small></span></button>
- <button class="btn secondary sample-room-entry" type="button" data-action="open-sample-room">打开双图样板间 · 免 API Key</button>
- <div class="home-shortcuts">
-  <button class="home-shortcut home-secondary" type="button" data-tab="search">${icon('house')}<span><strong>查询小区</strong><small>查看历史问题与配套</small></span>${icon('arrow')}</button>
-  <button class="home-shortcut" type="button" data-tab="records">${icon('home-doc')}<span><strong>历史报告</strong><small>查看过往分析结果</small></span>${icon('arrow')}</button>
+  :`<div class="recently-list" aria-label="最近看房记录">${(showExamples?homeExamples:recent).map(item=>homeRecentCard(item,showExamples)).join('')}</div>`;
+ return `<h1 class="hero-title home-slogan" lang="en">A Place to Call <em>Home.</em></h1>
+ <button class="searchbar" type="button" data-tab="assistant"><span class="spark">${icon('spark')}</span><span>问小查：看房时要注意些什么？</span><span class="end">${icon('plus')}</span></button>
+ <article class="feature photo-feature">
+  <div class="feature-image">
+   <img src="samples/sample-01.jpg" alt="阳光洒入客厅，沙发与木质茶几">
+   <div class="photo-topline"><span class="photo-label" lang="en">${icon('leaf')} Photo Check</span><button class="round-dark" type="button" data-action="open-photo-confirm" aria-label="打开照片查房">${icon('expand')}</button></div>
+   <div class="photo-action-bar"><h3>上传照片，分析房源</h3><button class="round-dark" type="button" data-action="open-photo-confirm" aria-label="上传照片，分析房源">${icon('camera')}</button></div>
+  </div>
+ </article>
+ <div class="entry-switch" role="group" aria-label="查房快捷入口">
+  <button type="button" data-tab="search">小区查询</button>
+  <button type="button" class="entry-emphasis" data-tab="records">看房记录</button>
  </div>
- <div class="home-section-title"><h2>最近分析的房源</h2>${examples?'<small class="home-example-label">示例</small>':''}<button class="home-all" type="button" data-tab="records">查看全部${icon('arrow')}</button></div>
- ${recentContent}`;
+ <div class="section-heading recently-heading"><h2 lang="en">Recently</h2><button class="text-btn" type="button" data-tab="records" lang="en">See All</button></div>
+ ${recentContent}
+ <button class="sample-link" type="button" data-action="open-sample-room">打开双图样板间 · 免 API Key 演示</button>
+ <p class="footer-note">房小查 · 照片分析、小区查询与看房记录均保存在本机浏览器</p>`;
 }
 
 function sampleRoomPage(){
@@ -170,8 +181,8 @@ function sampleRoomPage(){
 
 async function startSampleRoom(){
  if(sampleRoom.controller)return;
- if(state.page==='photo'){
-  state.scroll.photo=window.scrollY;
+ if(state.page!=='sample-room'){
+  state.scroll[state.tab]=window.scrollY;
   state.page='sample-room';
   window.scrollTo(0,0);
  }
@@ -206,44 +217,25 @@ function cancelSampleRoom(){
 function openHomeExample(id){
  const example=homeExamples.find(item=>item.id===id);
  if(!example)return;
- const report={id,createdAt:example.date+'T12:00:00+08:00',type:'photo',demo:true,title:example.title,sampleRooms:paSampleRooms.map(room=>room.name),homeExample:example};
+ const report={id,createdAt:example.date+'T12:00:00+08:00',type:'photo',demo:true,title:example.title,sampleRooms:example.rooms,homeExample:example};
  openReport(report,false);
 }
 
 const photoSpaces = ['客厅', '卧室', '厨房', '卫生间', '阳台', '其他'];
 
-function photoPage(){
- return (state.confirmingPhotos || state.job) ? uploadPage() : homePage();
-}
-
 function uploadPage(){
- const count = state.photos.length;
- const busy = state.reading || !!state.job;
- const disabled = count < 6 && !busy ? '' : 'disabled';
- const spaceButtons = ['', ...photoSpaces].map(space => `<button type="button" data-action="album" data-room="${space}" aria-pressed="${space===state.uploadRoom}" aria-label="${space ? '添加'+space+'照片' : '不限空间：添加照片'}" ${disabled}>${icon('plus')}${space || '不限空间'}</button>`).join('');
- const thumbs = state.photos.map(photo => `
-  <div class="thumb">
-   <button type="button" class="view-thumb" data-view="${photo.id}" aria-label="预览${escapeHtml(photo.name)}"><img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}"></button>
-   <button type="button" class="icon-button remove" data-remove="${photo.id}" aria-label="移除${escapeHtml(photo.name)}" ${busy ? 'disabled' : ''}>${icon('close')}</button>
-   ${photo.room ? `<span class="confirm-room">${escapeHtml(photo.room)}${photo.sample?' · 示例':''}</span>` : ''}
-  </div>`).join('');
- const addTile = count < 6 ? `<button type="button" class="confirm-add" data-action="album" ${disabled}>${icon('plus')}${state.photos.some(photo=>photo.sample)?'上传自己的照片':'继续上传'}</button>` : '';
- const photoArea = count ? `<div class="thumbs confirm-grid">${thumbs}${addTile}</div>` : `
-  <section class="confirm-drop" aria-labelledby="confirm-drop-heading">
-   <span class="confirm-drop-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M17 8h.01"/></svg></span>
-   <h2 id="confirm-drop-heading">添加房屋照片</h2>
-   <p>每次最多 6 张，支持 JPG、PNG、WebP</p>
-   <button type="button" class="btn confirm-primary" data-action="album" ${disabled}>选择照片</button>
-  </section>`;
- return `
-  <button class="jt-entry" type="button" data-action="tag-open" ${busy?'disabled':''}><span class="jt-icon">${icon('pin')}</span><span class="jt-entry-copy">${state.photoCommunity?'<small>小区标签'+(state.photoPlace?' · 已记录位置':'')+'</small>'+escapeHtml(state.photoCommunity):'小区标签'}</span><span class="jt-action">${state.photoCommunity?'修改':'添加'}${photoTagArrow}</span></button>
-  ${photoArea}
-  <section class="confirm-spaces" aria-labelledby="confirm-spaces-heading">
-   <div class="row between"><h2 id="confirm-spaces-heading">按空间添加</h2><button type="button" class="btn text confirm-camera" data-action="camera" ${disabled}>${icon('camera')}拍照</button></div>
-   <div class="confirm-tags">${spaceButtons}</div>
-  </section>
-  ${state.photoError ? `<div class="error" role="alert">${escapeHtml(state.photoError)}<button class="btn text" data-action="clear-photo-error">知道了</button></div>` : ''}
-  ${state.job ? `<div class="progress" role="status"><div class="row"><span class="spinner"></span><strong>${state.job.demo ? '正在生成示例报告' : '正在分析照片'}</strong></div><button class="btn text" data-action="cancel">取消${state.job.demo ? '演示' : '分析'}</button></div>` : `<div class="confirm-dock">${analysisButton()}</div>`}`;
+ const busy=state.reading||!!state.job,count=state.photos.length,disabled=count>=6||busy?'disabled':'';
+ const thumbs=state.photos.map(photo=>`<div class="thumb"><button type="button" class="view-thumb" data-view="${photo.id}" aria-label="预览${escapeHtml(photo.name)}"><img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}"></button><button type="button" class="icon-button remove" data-remove="${photo.id}" aria-label="移除${escapeHtml(photo.name)}" ${busy?'disabled':''}>${icon('close')}</button><span class="confirm-room">${escapeHtml(photo.room||'未分类')}${photo.sample?' · 示例':''}</span></div>`).join('');
+ return `<div class="page-intro"><h1 lang="en">Photo <em>Check.</em></h1><p>上传房源照片，查看装修、潮湿与采光线索。</p></div>
+ <div class="flow-label"><span>${icon('camera')} 选择照片</span><i></i><span>${icon('record')} 分析报告</span></div>
+ <button type="button" class="upload-zone" data-action="album" ${disabled}><span class="upload-symbol">${icon('camera')}</span><strong>${count?'继续添加照片':'添加房源照片'}</strong><small>点击选择相册照片</small><span class="upload-plus">${icon('plus')}</span></button>
+ ${count?`<div class="thumbs confirm-grid">${thumbs}</div>`:''}<div class="upload-spec"><span>JPG / PNG / WebP</span><span>${count} / 6 张 · 每张 ≤ 15 MB</span></div>
+ <div class="field-label">房源位置或标签 <span>选填</span></div><button class="jt-entry" type="button" data-action="tag-open" ${busy?'disabled':''}><span class="jt-icon">${icon('pin')}</span><span class="jt-entry-copy">${escapeHtml(state.photoCommunity||'添加小区名称或位置')}${state.photoPlace?'<small>已记录地图位置</small>':''}</span><span class="jt-action">${state.photoCommunity?'修改':'添加'}${photoTagArrow}</span></button>
+ <div class="section-heading upload-tips-heading"><h2>拍摄建议</h2><button type="button" class="text-btn" data-action="camera" ${disabled}>${icon('camera')} 拍照</button></div><div class="capture-tips">${[['house','客厅 / 卧室','客厅'],['drop','墙角 / 厨卫','厨房'],['sun','窗户 / 采光','阳台']].map(([i,t,room])=>`<button type="button" data-action="album" data-room="${room}" ${disabled}>${icon(i)}<span>${t}</span></button>`).join('')}</div>
+ <details class="space-options"><summary>按空间添加${icon('plus')}</summary><div class="confirm-tags">${['',...photoSpaces].map(space=>`<button type="button" data-action="album" data-room="${space}" aria-pressed="${space===state.uploadRoom}" ${disabled}>${space||'不限空间'}</button>`).join('')}</div></details>
+ ${state.photoError?`<div class="error" role="alert">${escapeHtml(state.photoError)}<button class="btn text" data-action="clear-photo-error">知道了</button></div>`:''}
+ ${state.job?`<div class="progress" role="status"><span class="spinner"></span>${state.job.demo?'正在生成示例报告':'正在分析照片'}<button type="button" class="btn text" data-action="cancel">取消</button></div>`:`<div class="analysis-action">${analysisButton()}</div>`}
+ <button type="button" class="sample-link" data-action="sample-upload" ${busy?'disabled':''}>没有照片？使用示例照片</button><p class="footer-note">真实分析前会请你确认将照片发送给模型服务。<br>示例照片仅运行本地演示。</p>`;
 }
 const photoTagArrow='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 const photoTag={allowed:false,controller:null,status:'idle',candidates:[],selected:-1,sample:false,place:null};
@@ -404,25 +396,25 @@ function searchResults(){
   return '<div class="progress" role="status"><div class="row"><span class="spinner"></span>正在匹配小区名称…</div></div>';
  }
  if(!state.searched){
-  return `<div class="section-title"><h2>从已收录的小区开始</h2></div><div class="examples">${['中远两湾城','浦江颐城尚院','荻泾花园'].map(name=>`<button data-example="${name}">${name}</button>`).join('')}</div>`;
+  return `<div class="section-heading explore-heading"><h2 lang="en">Explore</h2><span>已收录小区</span></div><div class="community-discovery">${['中远两湾城','浦江颐城尚院','荻泾花园'].map(name=>`<button class="community-preview" data-example="${name}"><span class="discovery-thumb">${icon('house')}</span><span><strong>${name}</strong><small>${icon('pin')} 上海 · 本地资料库</small></span><span class="discovery-action">${icon('search')}</span></button>`).join('')}</div><details class="lookup-note"><summary>${icon('info')} 查询说明${icon('plus')}</summary><p>资料来自已有收录记录，不是实时全网查询。同名小区需核对城市与地址；未检索到记录不代表没有历史问题。</p></details>`;
  }
  const cards = state.results.flatMap((group,index)=>{
   if(state.searchDistrict && districtLabel(group)!==state.searchDistrict)return [];
-  return `<button class="loc-card" data-candidate="${index}">
-   <span class="loc-building">${icon('house')}</span>
-   <span class="loc-label"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
-   <span class="loc-card-side"><span>${group.records.length} 条历史记录</span>${icon('arrow')}</span>
+  return `<button class="community-preview query-result" data-candidate="${index}">
+   <span class="discovery-thumb" aria-hidden="true">${icon('house')}</span>
+   <span class="query-result-copy"><strong>${escapeHtml(group.name)}</strong><small>${icon('pin')}${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}</small><span class="query-record-count">${group.records.length} 条历史记录</span>${group.address?`<small class="query-address">${escapeHtml(group.address)}</small>`:''}${group.joint?'<small class="query-joint">联合项目，请核对范围</small>':''}</span>
+   <span class="discovery-action" aria-hidden="true">${icon('arrow')}</span>
   </button>`;
  });
  return `<div class="loc-section">
-  <h2 aria-live="polite">小区搜索结果 <span>${cards.length}</span></h2>
+  <h2 aria-live="polite" lang="en">Results <span>${cards.length}</span></h2>
   <button class="loc-filter-trigger" id="district-filter-toggle" data-action="toggle-district-filter" aria-expanded="${state.districtExpanded}" aria-controls="district-filter-panel" ${state.results.length?'':'disabled'}>上海 · ${escapeHtml(state.searchDistrict||'全部区')} <span aria-hidden="true">${state.districtExpanded?'▴':'▾'}</span></button>
  </div>${districtFilter()}${cards.length?`<div class="loc-results">${cards.join('')}</div>`:'<div class="empty"><h3>没有找到匹配的小区</h3><p>试试完整名称、别名或地址。</p></div>'}`;
 }
 
 function searchPage(){
  const target = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>';
- return `<form id="search-form" class="loc-search">
+ return `<div class="page-intro"><h1 lang="en">Community <em>Search.</em></h1><p>输入小区名称，查看历史线索与来源。</p></div><form id="search-form" class="loc-search">
   <input id="city" name="city" type="hidden" value="上海">
   <div class="loc-field">${icon('search')}<input id="query" name="query" aria-label="搜索小区名称或地址" value="${escapeHtml(state.query)}" placeholder="搜索小区名称或地址" autocomplete="off" maxlength="100" required><button type="button" data-action="clear-community-search" aria-label="清空搜索">${icon('close')}</button></div>
   <button type="submit" class="btn loc-submit">搜索</button>
@@ -483,10 +475,10 @@ const paRoute={id:null,view:'overview',room:0,scroll:0};
 const paVisitChecks=new Map();
 
 function paRoomsForSample(report){
- return Array.isArray(report.sampleRooms)?paSampleRooms.filter(room=>report.sampleRooms.includes(room.name)):paSampleRooms;
+ return normalizeSampleRooms(paSampleRooms,report.sampleRooms);
 }
 function paSamplePhotos(rooms){
- return rooms.map(room=>({id:'example-room-'+room.asset,name:room.name+' · 示例',room:room.name,mimeType:'image/jpeg',dataUrl:paAssets[room.asset],sample:true}));
+ return rooms.map(room=>({id:'example-room-'+room.asset,name:room.name+' · 示例',room:room.name,mimeType:'image/jpeg',dataUrl:room.cover||paAssets[room.asset],sample:true}));
 }
 
 function paModel(report){
@@ -526,10 +518,7 @@ function paModel(report){
 
 function paVisitCard(report,rooms){
  const items=report.demo
-  ? [['卫生间','排水'],['厨房','排烟']].flatMap(([name,label])=>{
-     const advice=rooms.find(room=>room.name===name)?.risks[0]?.[3];
-     return advice?[[name+' · '+label,advice]]:[];
-    })
+  ? rooms.flatMap(room=>room.risks.filter(item=>item[3]).map(item=>[room.name+' · '+item[1],item[3]]))
   : verificationObservations(report).filter(item=>item.advice).map(item=>{
      const photo=report.photos?.[item.photoIndex];
      return [(photo?.room||'未分类')+' · '+(item.title||'待现场核实'),item.advice];
@@ -561,10 +550,11 @@ const paReferenceLivingCopy='照片中，左侧大窗让窗边和起居区显得
 
 function paHeader(){
  const detail=paRoute.view==='room';
- return `<div class="pa-headline"><button type="button" class="icon-button page-back" data-action="pa-back" aria-label="${detail?'返回整屋报告':'返回上一页'}">${icon('back')}</button><h1>${detail?'房间分析':'整屋分析'}</h1></div>`;
+ return `<div class="pa-headline"><button type="button" class="icon-button page-back" data-action="pa-back" aria-label="${detail?'返回整屋报告':'返回上一页'}">${icon('back')}</button><h1>${detail?'空间详情':'看房报告'}</h1></div>`;
 }
 
 function paGalleryPhotos(report,rooms){
+ if(report.homeExample)return [{src:report.homeExample.image,room:rooms[0]?.name||'空间',caption:'示例照片'}];
  if(!report.demo)return (report.photos||[]).filter(photo=>photo?.dataUrl).map(photo=>({src:photo.dataUrl,room:photo.room||'未分类',caption:photo.name||'空间照片'}));
  return rooms.flatMap(room=>{
   const main=paAssets[room.asset];
@@ -713,28 +703,20 @@ function paOverview(report,model){
   firstLimit?[[firstLimit[1],firstLimit[2]]]:[]
  );
  const rows=rooms.map((room,index)=>{
-  const src=room.asset?paAssets[room.asset]:report.photos?.[room.photoIndex]?.dataUrl;
+  const src=report.homeExample?.image||(room.asset?paAssets[room.asset]:report.photos?.[room.photoIndex]?.dataUrl);
   return `<button type="button" class="pa-room-row" data-action="pa-detail" data-room-index="${index}" aria-label="查看${e(room.name)}分析详情">${src?`<img src="${e(src)}" alt="">`:`<span class="pa-row-placeholder">${icon('house')}</span>`}<span><strong>${e(room.name)}</strong><small>${e((report.demo&&paReferenceSummaries[room.name])||room.summary)}</small></span>${icon('arrow')}</button>`;
  }).join('');
- return `<section class="pa-wrap pa-whole-score">
-  <div class="pa-report-heading"><h2 class="pa-display-title">整屋分析结果</h2><span class="pa-report-meta">${rooms.length} 个空间 / ${photos.length} 个照片视角</span></div>
-  <div class="pa-total"><div class="pa-total-value"><b>${model.score??'—'}</b>${model.score==null?'':'<span>/ 100</span>'}</div><div class="pa-total-copy"><strong>综合评分</strong><span>${model.score==null?'暂无评分':rooms.length+' 个空间的综合评分'}</span></div></div>
-  ${model.score==null?'':paBar(model.score,'pa-total-bar')}
- </section>
- ${photoLocationCard(report)}
- <div class="pa-wrap">
-  <section class="pa-photo-block"><div class="pa-title-row"><h2 class="pa-section-title">整屋照片</h2>${photos.length>1?'<span class="pa-hint">点缩略图或滑动大图</span>':''}</div>${paGallery(photos,false)}</section>
-  <section class="pa-report-section"><h2 class="pa-section-title">整屋评价</h2><div class="pa-text">${evaluation.map(text=>'<p>'+e(text)+'</p>').join('')}</div></section>
-  ${findings}
-  ${paCrossRoom(report)}
-  <section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看房间</h2><span class="pa-hint">选择一个空间</span></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>
- </div>`;
+ const section=paRoute.section||'visible';
+ const stored=state.records.find(r=>r.id===report.id)||report;
+ const tabs=`<div class="report-tabs" role="group" aria-label="报告内容">${[['visible','照片观察'],['history','历史线索'],['check','看房清单']].map(([key,title])=>`<button data-action="pa-section" data-section="${key}" aria-pressed="${section===key}">${title}</button>`).join('')}</div>`;
+ const content=section==='visible'?`${findings}${paCrossRoom(report)}<section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看空间</h2></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>`:section==='check'?`<section class="pa-report-section"><h2 class="pa-section-title">看房清单</h2>${paVisitCard(report,rooms)||'<p class="pa-no-items">暂无具体核实建议，请结合现场情况补充。</p>'}</section>`:`<section class="empty-card"><h3>${report.communityLabel?e(report.communityLabel):'尚未关联小区资料'}</h3><p>照片报告不代替历史资料检索。${report.communityLabel?'可继续查询关联小区。':'添加小区名称后可另行查询。'}</p><button class="btn" data-action="report-query">查询小区</button></section>`;
+ return `<div class="unified-report"><section class="report-cover ${photos.length===1?'single-photo':''}">${paGallery(photos,false)}<span class="photo-label">${report.demo?'Sample Report':'Photo Report'}</span><button class="circle report-favorite ${stored.favorite?'saved':''}" data-favorite="${e(report.id)}" aria-label="${stored.favorite?'取消收藏':'收藏报告'}">${icon('heart')}</button></section><div class="report-title-line"><span lang="en">PHOTO REPORT</span><span>${report.demo?'预设示例':'照片观察'}</span></div><h2 class="report-name">${e(report.title||'照片分析报告')}</h2><p class="report-meta">${rooms.length} 个空间 · ${photos.length} 个照片视角</p>${photoLocationCard(report)}<div class="report-summary"><span>${icon('eye')}</span><div><strong>照片观察与待核实事项</strong><p>${report.demo?'示例资料，不代表真实房源。':'依据可见细节整理，现场情况仍需核实。'}</p></div></div>${tabs}<div class="report-content">${content}</div><div class="report-actions"><button class="btn" data-action="download">${icon('download')} 导出报告</button><button class="btn secondary" data-action="print">打印</button></div><p class="footer-note">${report.demo?'预设示例 · 非真实照片分析。<br>':''}照片不能证明空气质量、产权或合同真实性。</p></div>`;
 }
 
 function paRoomDetail(report,room,rooms){
  const e=escapeHtml;
  const photos=paGalleryPhotos(report,rooms).filter(photo=>photo.room===room.name);
- const living=report.demo&&room.name==='客厅';
+ const living=report.demo&&!report.homeExample&&room.name==='客厅';
  const metrics=room.metrics.map(([,label,value,max])=>[label,max===10&&Number.isFinite(Number(value))?Math.round(Number(value)*10):value]);
  const rows=metrics.map(([label,value])=>`<div class="pa-metric"><span>${e(label)}</span>${Number.isFinite(value)?paBar(value)+`<b>${value}</b>`:`<b class="pa-qualitative">${e(value)}</b>`}</div>`).join('');
  const findings=paFindings(
@@ -747,9 +729,9 @@ function paRoomDetail(report,room,rooms){
  return `<div class="pa-wrap">
   <nav class="pa-room-tabs" aria-label="切换空间">${rooms.map((item,index)=>`<button type="button" data-action="pa-room-tab" data-room-index="${index}" aria-pressed="${item===room}">${e(item.name)}</button>`).join('')}</nav>
   ${paGallery(photos,true)}
-  <div class="pa-room-heading"><h2 class="pa-display-title">${e(room.name)}</h2><div class="pa-room-score"><span>空间评分</span><b>${room.score??'—'}</b>${room.score==null?'':'<span>/ 100</span>'}</div></div>
+  <div class="pa-room-heading"><h2 class="pa-display-title">${e(room.name)}</h2><div class="pa-room-score"><span>空间评分</span><b>${report.demo?'示例':room.score??'—'}</b>${report.demo||room.score==null?'':'<span>/ 100</span>'}</div></div>
   <section class="pa-room-description"><h3>空间整体说明</h3><p class="pa-text">${e(description)}</p></section>
-  ${rows?`<section class="pa-report-section"><div class="pa-title-row"><h2 class="pa-section-title">分项评分</h2><span class="pa-hint">满分 100</span></div><div class="pa-metrics">${rows}</div></section>`:''}
+  ${!report.demo&&rows?`<section class="pa-report-section"><div class="pa-title-row"><h2 class="pa-section-title">分项评分</h2><span class="pa-hint">满分 100</span></div><div class="pa-metrics">${rows}</div></section>`:''}
   ${findings}
  </div>`;
 }
@@ -761,7 +743,7 @@ function paPage(report){
 
 function paFullReportData(report){
  if(!report.demo)return report;
- const rooms=paRoomsForSample(report);
+ const rooms=paRoomsForSample(report).map(room=>({...room,cover:report.homeExample?.image}));
  return {...report,
   photos:paSamplePhotos(rooms),
   observations:rooms.flatMap((room,photoIndex)=>room.risks.map(([,title,phenomenon,advice])=>({title:room.name+' · '+title,phenomenon,advice,photoIndex}))),
@@ -992,26 +974,60 @@ function communityReport(report){
  <details class="cr-more"><summary>更多操作 ${communityChevron}</summary><div><button class="btn secondary" data-action="download">导出 JSON</button><button class="btn secondary" data-action="print">打印 / PDF</button></div></details>`;
 }
 
-function recordsPage(){const items=state.records.filter(r=>state.filter==='all'||r.type===state.filter).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return `<div class="intro"><h1>看过的房</h1></div><div class="filters" role="group" aria-label="按报告类型筛选">${[['all','全部'],['photo','照片分析'],['community','小区查询']].map(([value,label])=>`<button aria-pressed="${state.filter===value}" data-filter="${value}">${label}</button>`).join('')}</div>${state.recordsLoading?'<div class="progress" role="status"><span class="spinner"></span> 正在读取记录…</div>':state.recordError?`<div class="error" role="alert">${state.recordError}<button class="btn text" data-action="reload-records">重试读取</button></div>`:items.length?items.map(r=>`<article class="record"><button class="record-open" data-open-record="${r.id}"><span class="chip ${r.demo?'warn':'neutral'}">${r.type==='photo'?(r.demo?'照片分析 · 示例':'照片分析'):'小区查询'}</span><h3>${escapeHtml(r.title)}</h3>${r.type==='photo'?'<time class="jt-date">'+icon('clock')+formatTime(r.createdAt)+'</time>':'<p class="small muted">'+formatTime(r.createdAt)+'</p>'}<p class="record-summary">${escapeHtml(r.summary||'打开查看完整报告')}</p></button><button class="icon-button record-delete" data-delete="${r.id}" aria-label="删除${escapeHtml(r.title)}">${icon('trash')}</button></article>`).join(''):`<div class="empty"><span class="empty-icon">${icon('record')}</span><h2>${state.filter==='all'?'还没有保存的报告':'还没有这类报告'}</h2><p>生成报告后会自动保存在这里，<br>方便下次看房时重新打开。</p><button class="btn" data-tab="${state.filter==='community'?'search':'photo'}">${state.filter==='community'?'去查询小区':'去分析照片'}</button></div>`}`;}
+const assistantPrompts=[['看房检查清单','看房时要注意些什么？'],['照片与甲醛','照片能看出甲醛吗？'],['核实装修时间','怎么核实装修时间？']];
+function assistantAnswer(text){
+ if(/甲醛|空气|味道|气味/.test(text))return '照片无法检测甲醛，也不能证明空气质量。现场气味同样不能替代检测。可以询问装修时间与通风情况，必要时委托有资质的机构检测。';
+ if(/装修/.test(text))return '可以向出租人索取装修时间、材料清单等资料，并在现场查看柜体、墙角与厨卫。照片只能提供外观线索，无法确认材料或装修时间。';
+ if(/潮湿|渗水|漏水|霉|水渍/.test(text))return '照片只能看到外露的墙面与角落，不能判断渗水来源。可以查看天花板、墙脚、窗框以及厨卫有无水印、起皮或霉斑，并询问是否发生过漏水或维修。';
+ if(/注意|看房|要看|核实|检查/.test(text))return '看房时建议重点核实：\n① 墙角、窗边、厨卫有无水渍或霉斑\n② 不同时段的采光、通风与噪声\n③ 最近装修时间及可提供的材料信息\n④ 出租人身份、产权与合同条款';
+ return '当前是预设问答，还不能理解并回答这个问题。你可以试试上方的示例问题。';
+}
+function askAssistant(text){
+ const question=String(text||'').trim();
+ if(!question)return;
+ state.chat.push({role:'user',text:question});
+ state.chat.push({role:'bot',text:assistantAnswer(question)});
+ render();
+ focusPage();
+ requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight));
+}
+function assistantPage(){
+ const messages=state.chat.map(message=>`<div class="message ${message.role}">${message.role==='bot'?'<span class="message-label">小查 · 预设回答</span>':''}${escapeHtml(message.text).replace(/\n/g,'<br>')}</div>`).join('');
+ return `<div class="assistant-mark">${icon('spark')}</div>
+ <div class="page-intro"><h1 lang="en">Ask <em>Xiaocha.</em></h1><p>询问照片细节、看房要点和核实方法。</p></div>
+ <p class="demo-notice">示例模式 · 当前为预设问答，未连接 AI 服务</p>
+ <section class="assistant-suggestions"><h2 lang="en">Try Asking</h2><div class="suggestions">${assistantPrompts.map(([label,text])=>`<button type="button" data-prompt="${escapeHtml(text)}" aria-label="${escapeHtml(text)}"><span>${escapeHtml(label)}</span><span class="question-action">${icon('plus')}</span></button>`).join('')}</div></section>
+ <div class="chat-log" id="chat-log">${messages}</div>
+ <form class="chat-compose" id="chat-form"><input class="input" id="chat-input" type="text" placeholder="输入你的看房问题" aria-label="输入看房问题" autocomplete="off" maxlength="200" required><button type="submit" aria-label="发送">${icon('arrow')}</button></form>
+`;
+}
+
+function makeHomeExample(example){return {id:example.id,createdAt:example.date+'T12:00:00+08:00',type:'photo',demo:true,title:example.title,sampleRooms:example.rooms,homeExample:example};}
+async function toggleFavorite(id){const report=state.records.find(r=>r.id===id)||(state.report?.id===id?state.report:null)||homeExamples.filter(e=>e.id===id).map(makeHomeExample)[0];if(!report)return;const next={...report,favorite:!report.favorite};try{await storage('readwrite',store=>store.put(next));state.records=state.records.filter(r=>r.id!==id).concat(next);if(state.report?.id===id)state.report=next;state.saveStates.set(id,'saved');const y=window.scrollY;render();window.scrollTo(0,y);toast(next.favorite?'已加入收藏':'已取消收藏');}catch{toast('收藏未保存，请检查浏览器存储后重试');}}
+function recordsPage(){const examples=!state.records.length&&!state.recordsLoading&&!state.recordError;const source=examples?homeExamples.map(makeHomeExample):state.records;const items=filterRecords(source,state.filter==='favorites',state.recordType).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ return `<div class="page-intro"><h1 lang="en">My <em>Visits.</em></h1><p>保存房源照片与观察记录，方便下次查看。</p></div><div class="filters" role="group" aria-label="记录筛选">${[['all','全部记录'],['favorites','我的收藏']].map(([v,t])=>`<button aria-pressed="${state.filter===v}" data-filter="${v}">${t}<small>${v==='all'?source.length:source.filter(r=>r.favorite).length}</small></button>`).join('')}</div><div class="record-types">${[['all','全部类型'],['photo','照片分析'],['community','小区查询']].map(([v,t])=>`<button data-record-type="${v}" class="${state.recordType===v?'selected':''}">${t}</button>`).join('')}</div>
+ ${state.recordsLoading?'<div class="progress" role="status">正在读取记录…</div>':state.recordError?`<div class="error" role="alert">${state.recordError}<button data-action="reload-records">重试</button></div>`:items.length?`<div class="visit-list">${items.map(r=>{const image=r.homeExample?.image||r.photos?.[0]?.dataUrl;return `<article class="visit-card"><div class="visit-photo">${image?`<img src="${escapeHtml(image)}" alt="${escapeHtml(r.title)}">`:`<span class="visit-placeholder">${icon('house')}</span>`}<span class="photo-label">${r.demo?'Sample Report':r.type==='photo'?'Photo Report':'Community Record'}</span><button class="circle ${r.favorite?'saved':''}" data-favorite="${escapeHtml(r.id)}" aria-label="${r.favorite?'取消收藏':'收藏'}${escapeHtml(r.title)}">${icon('heart')}</button></div><div class="visit-bottom"><button class="visit-info" ${examples?`data-home-example="${r.id}"`:`data-open-record="${escapeHtml(r.id)}"`}><strong>${escapeHtml(r.title)}</strong><small>${r.demo?'预设示例':formatTime(r.createdAt)}</small></button>${!examples?`<button class="icon-button record-delete" data-delete="${escapeHtml(r.id)}" aria-label="删除${escapeHtml(r.title)}">${icon('trash')}</button>`:icon('arrow')}</div></article>`}).join('')}</div>`:`<div class="empty"><h2>${state.filter==='favorites'?'暂无符合条件的收藏':'暂无这类记录'}</h2><p>${state.filter==='favorites'?'在报告或记录卡片上点爱心，加入收藏。':'分析照片或查询小区后，报告会保存在本机。'}</p><button class="btn" data-filter="all">查看全部记录</button></div>`}<p class="footer-note">${examples?'预设示例 · 不对应真实房源':'报告与收藏仅保存在本机浏览器'}</p>`;
+}
 async function deleteRecord(id){const report=state.records.find(r=>r.id===id);if(!report||state.deleting?.has(id))return;state.deleting??=new Set();state.deleting.add(id);try{await storage('readwrite',store=>store.delete(id));state.records=state.records.filter(r=>r.id!==id);state.saveStates.delete(id);if(state.page==='records')render();const restore=async()=>{try{await storage('readwrite',store=>store.put(report));state.records=state.records.filter(r=>r.id!==id);state.records.push(report);state.saveStates.set(id,'saved');if(state.page==='records')render();toast('报告已恢复');}catch{toast('恢复失败，请检查存储后重试',restore,'重试恢复');}};toast('已删除「'+report.title+'」',restore);}catch{toast('删除失败，报告已保留，请重试');}finally{state.deleting.delete(id);}}
 function openViewer(src,title){zoom=1;$('viewer-image').src=src;$('viewer-image').alt=title;$('viewer-title').textContent=title;updateZoom();$('viewer').showModal();}
 function updateZoom(){$('viewer-image').style.width=zoom*100+'%';$('zoom-label').textContent=Math.round(zoom*100)+'%';$('zoom-out').disabled=zoom<=1;$('zoom-in').disabled=zoom>=3;}
 $('zoom-in').onclick=()=>{zoom=Math.min(3,zoom+.5);updateZoom();};$('zoom-out').onclick=()=>{zoom=Math.max(1,zoom-.5);updateZoom();};
 function download(){const report=state.report;if(!report)return;const copy=structuredClone(report.type==='photo'?paFullReportData(report):report);copy.exportedAt=new Date().toISOString();const blob=new Blob([JSON.stringify(copy,null,2)],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='房小查-'+report.title.replace(/[\\/:*?"<>|]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('已导出 JSON 报告，可用于留存');}
-document.addEventListener('click',async event=>{const target=event.target.closest('button,a');if(!target||target.disabled)return;if(target.dataset.action?.startsWith('pa-')){paAction(target);return;}if(target.hasAttribute('data-close')){target.closest('dialog').close();return;}if(target.dataset.tab){navigate(target.dataset.tab);return;}if(target.dataset.remove){if(state.job){toast('请先取消分析再调整照片');return;}state.photos=state.photos.filter(p=>p.id!==target.dataset.remove);render();return;}if(target.dataset.view){const photo=state.photos.find(p=>p.id===target.dataset.view);if(photo)openViewer(photo.dataUrl,photo.name);return;}if(target.dataset.reportPhoto!==undefined){const p=state.report&&paFullReportData(state.report).photos?.[Number(target.dataset.reportPhoto)];if(p)openViewer(p.dataUrl,p.name);return;}if(target.dataset.issue){const item=$(target.dataset.issue);if(item){item.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});item.classList.add('highlight');setTimeout(()=>item.classList.remove('highlight'),1800);}return;}if(target.dataset.example){state.query=target.dataset.example;state.city='上海';await runSearch();return;}if(target.dataset.searchDistrict!==undefined){
+document.addEventListener('click',async event=>{const target=event.target.closest('button,a');if(!target||target.disabled)return;if(target.dataset.action==='pa-section'){paRoute.section=target.dataset.section;const y=window.scrollY;render();window.scrollTo(0,y);return;}if(target.dataset.recordType){state.recordType=target.dataset.recordType;render();return;}if(target.dataset.favorite){await toggleFavorite(target.dataset.favorite);return;}if(target.dataset.action?.startsWith('pa-')){paAction(target);return;}if(target.hasAttribute('data-close')){target.closest('dialog').close();return;}if(target.dataset.tab){if(target.dataset.tab==='photo')openUpload();else navigate(target.dataset.tab);return;}if(target.dataset.prompt){askAssistant(target.dataset.prompt);return;}if(target.dataset.remove){if(state.job){toast('请先取消分析再调整照片');return;}state.photos=state.photos.filter(p=>p.id!==target.dataset.remove);render();return;}if(target.dataset.view){const photo=state.photos.find(p=>p.id===target.dataset.view);if(photo)openViewer(photo.dataUrl,photo.name);return;}if(target.dataset.reportPhoto!==undefined){const p=state.report&&paFullReportData(state.report).photos?.[Number(target.dataset.reportPhoto)];if(p)openViewer(p.dataUrl,p.name);return;}if(target.dataset.issue){const item=$(target.dataset.issue);if(item){item.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});item.classList.add('highlight');setTimeout(()=>item.classList.remove('highlight'),1800);}return;}if(target.dataset.example){state.query=target.dataset.example;state.city='上海';await runSearch();return;}if(target.dataset.searchDistrict!==undefined){
  state.searchDistrict=target.dataset.searchDistrict;
  setDistrictFilter(false);
  return;
 }if(target.dataset.candidate!==undefined){chooseCandidate(Number(target.dataset.candidate));return;}if(target.dataset.homeExample){openHomeExample(target.dataset.homeExample);return;}if(target.dataset.openRecord){const report=state.records.find(r=>r.id===target.dataset.openRecord);if(report){state.saveStates.set(report.id,'saved');openReport(report);}return;}if(target.dataset.delete){await deleteRecord(target.dataset.delete);return;}if(target.dataset.filter){state.filter=target.dataset.filter;render();return;}switch(target.dataset.action){
 case 'home-notices':$('home-notices').showModal();break;
+case 'about':$('help').showModal();break;
 case 'open-sample-room':
 case 'retry-sample-room':
  await startSampleRoom();break;
 case 'cancel-sample-room':
  cancelSampleRoom();sampleRoom.message='已取消演示。';render();focusPage();break;
 case 'close-sample-room':
- cancelSampleRoom();sampleRoom.result=null;navigate('photo');
- document.querySelector('.sample-room-entry')?.focus({preventScroll:true});break;
+ cancelSampleRoom();sampleRoom.result=null;navigate('home');
+ document.querySelector('.sample-link')?.focus({preventScroll:true});break;
  case 'show-location':{
   const report=state.report;
   const location=report&&report.location;
@@ -1045,14 +1061,12 @@ case 'clear-community-search':
  ++searchSequence;
  Object.assign(state,{query:'',results:[],searched:false,searching:false,searchDistrict:'',districtExpanded:false});
  render();$('query').focus();break;
+case 'sample-upload':state.photos=paSamplePhotos(normalizeSampleRooms(paSampleRooms,['客厅','厨房']));render();break;
+case 'report-query':{const name=state.report?.communityLabel;state.query=name||'';navigate('search');if(name)await runSearch();break;}
 case 'open-photo-confirm':
- if(!state.uploadInitialized){
-  state.uploadInitialized=true;
-  if(!window.HomeSafePhotoService&&!state.photos.length)state.photos=paSamplePhotos(paSampleRooms);
- }
- state.confirmingPhotos=true;render();window.scrollTo(0,0);focusPage();break;
+ openUpload();window.scrollTo(0,0);focusPage();break;
 case 'close-photo-confirm':
- state.confirmingPhotos=false;render();window.scrollTo(0,0);document.querySelector('.home-primary')?.focus({preventScroll:true});break;
+ navigate('home');document.querySelector('.photo-feature .round-dark')?.focus({preventScroll:true});break;
 case 'album':
  state.uploadRoom=target.dataset.room||'';
  document.querySelectorAll('.confirm-tags [data-room]').forEach(button=>{
@@ -1064,7 +1078,7 @@ document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&state.page==='search'&&state.districtExpanded){event.preventDefault();setDistrictFilter(false);}
 });
 document.addEventListener('input',event=>{if(event.target.id==='query')state.query=event.target.value;if(event.target.id==='city')state.city=event.target.value;});
-document.addEventListener('submit',event=>{if(event.target.id==='search-form'){event.preventDefault();state.city=$('city').value;state.query=$('query').value;runSearch();}});
+document.addEventListener('submit',event=>{if(event.target.id==='search-form'){event.preventDefault();state.city=$('city').value;state.query=$('query').value;runSearch();}else if(event.target.id==='chat-form'){event.preventDefault();const input=$('chat-input');const value=input?input.value:'';if(input)input.value='';askAssistant(value);}});
 for(const id of ['album','camera']){
  $(id).addEventListener('change',event=>{
   const input=event.target;
