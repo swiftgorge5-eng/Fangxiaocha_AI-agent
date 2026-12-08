@@ -57,15 +57,16 @@ npm run coords:full
 | 判定 | 含义 | 参与 500 米召回 |
 |---|---|---|
 | `verified` | 逆地理的 AOI / 周边 POI 名命中原名或别名 | ✅ |
-| `matched` | 区县一致但名称没命中（可能改名） | ✅ |
-| `rejected` | 区县不符、或坐标落在上海 bbox 外 | ❌ |
-| `unresolved` | 所有策略都没结果 | ❌ |
+| `matched` | 区县一致、AOI 像住宅或周边有住宅 POI，但名称没命中（可能改名） | ✅ |
+| `rejected` | 区县不符、坐标落在上海 bbox 外、或 AOI 是政府/商场/学校/工程名 | ❌ |
+| `unresolved` | 所有策略都没结果，或命中被 `SUSPECT_AOI` / `CLUSTER_REJECTED` 拦截 | ❌ |
 
-三条硬规矩：
+四条硬规矩：
 
 1. **坐标一律 GCJ-02**。`crs` 字段不是 `GCJ-02` 时运行时直接拒绝加载。
 2. **反向校验是唯一可信来源**。只信地理编码的返回值等于放任"外地同名小区"混进来。
 3. **bbox 双重过滤**（backfill 一次、build 一次、check 再验一次），上海范围 120.85–122.12 / 30.68–31.88。
+4. **坐标离散度过滤**：同一坐标被 ≥3 个不同小区名共用、且这些名字没有共同语义片段（如「呼玛三村」）时，判为地标/政府/工程点，整簇剔除；`coords:check --strict` 会拦下漏网的簇。
 
 ## 4. 没有 Key / 没有产物时会怎样
 
@@ -89,10 +90,10 @@ rm public/data/community-coords.json
 ```bash
 npm test                                   # 全量单测（含 180m 召回 / 620m 不召回 的 DoD 用例）
 npm run coords:check                       # 产物 schema / crs / bbox
-npm run coords:check -- --strict           # 额外要求覆盖率 ≥90%、verified ≥75%
+npm run coords:check -- --strict           # 额外要求覆盖率 ≥90%、verified ≥75%、可疑坐标簇 = 0
 ```
 
-`npm run coords:check` 不需要 Key，也不发请求，适合放进 CI 当闸门。
+`npm run coords:check` 不需要 Key，也不发请求，适合放进 CI 当闸门。strict 额外检查"同一坐标被 ≥3 个没有共同语义片段的小区名共用"的坐标簇，防止政府楼/商场/工程点冒充小区锚点。
 
 ## 6. 运行时性能与配额（双通道状态机）
 

@@ -9,7 +9,7 @@
 import path from "node:path";
 import { CACHE_DIR, WORK_DIR, loadRecords, normalizeDistrict, normalizeName, queryCandidates, readJson, writeJson } from "./lib/kb.mjs";
 import { AmapError, createAmapClient } from "./lib/amap-web.mjs";
-import { isResidentialPoi, sameCommunity } from "../../src/ui/map/reverse.ts";
+import { isAdministrativeOrGenericName, isResidentialPoi, looksResidential, sameCommunity } from "../../src/ui/map/reverse.ts";
 
 /** 上海行政范围（含崇明）：坐标落在外面的，一律判定为"串到外地同名小区"。 */
 const SHANGHAI_BBOX = { minLng: 120.85, maxLng: 122.12, minLat: 30.68, maxLat: 31.88 };
@@ -69,7 +69,7 @@ async function validate(client, meta, candidate, point) {
 
   const names = [meta.entity_name, ...(meta.entity_aliases ?? []), candidate.label].map(normalizeName).filter(Boolean);
   const aoi = normalizeName(regeo.aoiName);
-  const poiNames = regeo.pois.map((poi) => normalizeName(poi.name));
+  const poiNames = (regeo.pois ?? []).map((poi) => normalizeName(poi.name));
 
   const nameMatched = names.some((name) => sameCommunity(name, aoi))
     || names.some((name) => poiNames.some((poi) => sameCommunity(name, poi)));
@@ -77,7 +77,19 @@ async function validate(client, meta, candidate, point) {
     return { confidence: "verified", reason: `逆地理命中：${regeo.aoiName || "周边 POI"}` };
   }
 
-  // 名字对不上但区县、坐标来源都可信：降级为 matched，并在报告里如实标注。
+  // 区县一致还不够：政府楼、商场、学校、"美丽家园"工程名都不能作为小区归属证据。
+  const residentialPois = (regeo.pois ?? []).filter((poi) =>
+    isResidentialPoi({ name: poi.name, distance: Number.POSITIVE_INFINITY, type: poi.type }));
+  const aoiResidential = Boolean(regeo.aoiName) && looksResidential(regeo.aoiName);
+  const aoiAdministrative = Boolean(regeo.aoiName) && isAdministrativeOrGenericName(regeo.aoiName);
+  if (aoiAdministrative) {
+    return { confidence: "rejected", reason: `非住宅/通用 AOI：${regeo.aoiName}` };
+  }
+  if (!aoiResidential && residentialPois.length === 0) {
+    return { confidence: "rejected", reason: `区县一致但无住宅 AOI/周边住宅点（AOI：${regeo.aoiName || "无"}）` };
+  }
+
+  // 名字对不上但 AOI 像住宅、或附近确有住宅点：降级为 matched，并在报告里如实标注。
   return { confidence: "matched", reason: `区县一致但名称未命中原名（AOI：${regeo.aoiName || "无"}）` };
 }
 

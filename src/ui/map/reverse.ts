@@ -50,11 +50,30 @@ export function cleanName(value: unknown): string {
     .slice(0, MAX_FIELD_LENGTH);
 }
 
-const COMMUNITY_SUFFIX = /(小区|花园|家园|公寓|新村|雅苑|苑|园|湾|里|庭|府|坊|村)$/u;
+const COMMUNITY_SUFFIX = /(小区|花园|家园|公寓|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村)$/u;
 
-/** AOI 是否像住宅：用来在拿不到住宅 POI 时，挡掉商场、写字楼一类的面。 */
+/**
+ * 行政、商业、工程类名称：既不能当小区名，也不能作为 500m 命名的可信证据。
+ * 尤其「人民政府」也以「府」结尾、「美丽家园」也以「家园」结尾，只看后缀会把它们误判成住宅。
+ */
+const NON_RESIDENTIAL_NAME = /(人民政府|政府|委员会|街道办|办事处|管理中心|党群服务中心|法院|检察院|公安|派出所|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园|停车场|车站|地铁|公司|银行|美丽家园|综合修缮|改造|工程|项目|地块)/u;
+/** 只有通用后缀、没有具体小区名的名称（如「小区」「花园」「美丽家园」）。 */
+const GENERIC_NAME = /^(小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|坊|村|美丽家园|综合修缮|改造|工程|项目|地块)$/u;
+
+export function isGenericPlaceName(name: string): boolean {
+  const clean = cleanName(name);
+  return clean.length > 0 && GENERIC_NAME.test(clean);
+}
+
+export function isAdministrativeOrGenericName(name: string): boolean {
+  const clean = cleanName(name);
+  return clean.length > 0 && (NON_RESIDENTIAL_NAME.test(clean) || isGenericPlaceName(clean));
+}
+
+/** AOI 是否像住宅：用来在拿不到住宅 POI 时，挡掉商场、写字楼、政府楼一类的面。 */
 export function looksResidential(name: string): boolean {
-  return COMMUNITY_SUFFIX.test(cleanName(name));
+  const clean = cleanName(name);
+  return clean.length > 0 && !NON_RESIDENTIAL_NAME.test(clean) && COMMUNITY_SUFFIX.test(clean);
 }
 
 function overlapRatio(left: string, right: string): number {
@@ -75,6 +94,8 @@ export function sameCommunity(left: string, right: string): boolean {
   const b = cleanName(right);
   if (!a || !b) return false;
   if (a === b) return true;
+  // 通用词（小区/花园/美丽家园/工程…）不能靠“包含”把不同主体并成一个。
+  if (isAdministrativeOrGenericName(a) || isAdministrativeOrGenericName(b)) return false;
   if (a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a))) return true;
   // 等长但不同名：不再用字符集相似度兜底。
   // 否则「香樟苑 / 香樟园」这种一字之差会以 2/3 ≈ 0.67 被并成一个，
@@ -93,6 +114,7 @@ const RESIDENTIAL_TYPE = /住宅小区|住宅区/u;
 export function isResidentialPoi(poi: ResidentialPoi): boolean {
   const name = cleanName(poi.name);
   if (!name) return false;
+  if (isAdministrativeOrGenericName(name)) return false;
   if (poi.type && !RESIDENTIAL_TYPE.test(poi.type)) return false;
   if (COMMERCIAL_HINT.test(name)) return false;
   if (STREET_ADDRESS.test(name)) return false;

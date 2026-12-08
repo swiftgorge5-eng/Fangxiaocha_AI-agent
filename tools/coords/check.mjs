@@ -55,11 +55,46 @@ const verified = parsed.anchors.filter((anchor) => anchor.confidence === "verifi
 const coverage = parsed.coverage.records ? parsed.coverage.resolved / parsed.coverage.records : 0;
 const verifiedRatio = parsed.anchors.length ? verified / parsed.anchors.length : 0;
 
+const GENERIC_CLUSTER_TOKEN = /^(小区|花园|花苑|家园|公寓|新村|雅苑|苑|园|院|城|里|庭|府|坊|村|楼|大厦|广场|中心)$/u;
+function longestCommonSubstring(names) {
+  if (names.length < 2) return "";
+  const shortest = [...names].sort((a, b) => a.length - b.length)[0];
+  const chars = [...shortest];
+  let best = "";
+  for (let start = 0; start < chars.length; start += 1) {
+    for (let end = start + best.length + 1; end <= chars.length; end += 1) {
+      const piece = chars.slice(start, end).join("");
+      if (names.every((name) => name.includes(piece))) best = piece;
+      else break;
+    }
+  }
+  return best;
+}
+
+const byCoord = new Map();
+for (const anchor of parsed.anchors) {
+  const key = `${anchor.lng},${anchor.lat}`;
+  if (!byCoord.has(key)) byCoord.set(key, new Set());
+  byCoord.get(key).add(anchor.communityName);
+}
+const suspectClusters = [];
+for (const [key, names] of byCoord) {
+  if (names.size < 3) continue;
+  const shared = longestCommonSubstring([...names]);
+  if (shared.length >= 3) continue;
+  if (shared.length === 2 && !GENERIC_CLUSTER_TOKEN.test(shared)) continue;
+  suspectClusters.push({ key, names: [...names] });
+}
+
 console.log(`✓ 产物合法：${file}`);
 console.log(`  记录      : ${parsed.coverage.records}（已解析 ${parsed.coverage.resolved}）`);
 console.log(`  锚点      : ${parsed.coverage.anchors}，verified ${(verifiedRatio * 100).toFixed(1)}%`);
 console.log(`  覆盖率    : ${(coverage * 100).toFixed(1)}%`);
 console.log(`  上海范围外: ${outside.length}`);
+console.log(`  可疑坐标簇: ${suspectClusters.length}`);
+for (const cluster of suspectClusters.slice(0, 10)) {
+  console.log(`  - ${cluster.key}：${cluster.names.length} 个不同小区名（${cluster.names.slice(0, 3).join(" / ")}…）`);
+}
 
 for (const anchor of outside.slice(0, 10)) {
   console.log(`  - ${anchor.recordId} ${anchor.kind} (${anchor.lng}, ${anchor.lat})`);
@@ -74,9 +109,10 @@ if (args.strict === true) {
   const failures = [];
   if (coverage < 0.9) failures.push(`覆盖率 ${(coverage * 100).toFixed(1)}% < 90%`);
   if (verifiedRatio < 0.75) failures.push(`verified 占比 ${(verifiedRatio * 100).toFixed(1)}% < 75%`);
+  if (suspectClusters.length > 0) failures.push(`存在 ${suspectClusters.length} 个可疑坐标簇（同一坐标被 ≥3 个无共同语义片段的小区名共用）`);
   if (failures.length) {
     console.error(`✗ 未达到质量门槛：${failures.join("；")}`);
     process.exit(1);
   }
-  console.log("✓ 覆盖率与置信度均达标");
+  console.log("✓ 覆盖率、置信度与坐标离散度均达标");
 }
