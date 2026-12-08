@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createFuzzySearchIndex, toPinyin } from "../../src/evidence/fuzzy-search.ts";
 import { createSpatialIndex } from "../../src/evidence/spatial.ts";
 import { wgs84ToGcj02 } from "../../src/ui/map/gcj02.ts";
+import { PREFERRED_READINGS } from "../search/pinyin-preferences.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -117,6 +118,23 @@ function swapOneHomophone(name) {
 }
 
 const sample300 = entries.filter((e) => [...e.name].length >= 3).slice(0, 300);
+
+// 独立拼音期望：来自 pinyin-data 裁剪出的 pinyin-source.json，而不是运行时 toPinyin（避免自证）。
+const pinyinSource = JSON.parse(fs.readFileSync(path.join(HERE, "../search/pinyin-source.json"), "utf8"));
+function expectedSyllables(name) {
+  const out = [];
+  for (const ch of String(name)) {
+    if (/[a-z0-9]/iu.test(ch)) { out.push(ch.toLowerCase()); continue; }
+    if (!/[\u4e00-\u9fff]/u.test(ch)) continue;
+    const reading = PREFERRED_READINGS[ch] ?? pinyinSource[ch]?.[0];
+    if (!reading) return null;
+    out.push(reading);
+  }
+  return out;
+}
+let pinyinTableChecked = 0;
+let pinyinTableMismatch = 0;
+
 const variants = {
   exact: { top1: 0, recalled: 0, empty: 0 },
   prefix2: { top1: 0, recalled: 0, empty: 0 },
@@ -131,6 +149,13 @@ const variants = {
 for (const target of sample300) {
   const chars = [...target.name];
   const py = toPinyin(target.name);
+  const expected = expectedSyllables(target.name);
+  const expectedFull = expected ? expected.join("") : py.full;
+  const expectedInit = expected ? expected.map((s) => s[0]).join("") : py.initials;
+  if (expected) {
+    pinyinTableChecked += 1;
+    if (py.full !== expectedFull || py.initials !== expectedInit) pinyinTableMismatch += 1;
+  }
   const mid = Math.floor(chars.length / 2);
   const dropped = chars.filter((_, idx2) => idx2 !== mid).join("");
   const stripped = target.name.replace(/(小区|花园|花苑|家园|新村|雅苑|公寓|名苑|苑|园|城|里|庭|府)$/u, "");
@@ -142,8 +167,8 @@ for (const target of sample300) {
     ["dropMid", dropped],
     ["homophone", swapOneHomophone(target.name)],
     ["noSuffix", noSuffixQuery],
-    ["pinyinFull", py.full],
-    ["pinyinInit", py.initials],
+    ["pinyinFull", expectedFull],
+    ["pinyinInit", expectedInit],
     ["spacedNoise", ` ${chars.join(" · ")} `],
   ];
 
@@ -216,6 +241,7 @@ const report = {
   wgs84ToGcj02Us: gcjUs,
   payload,
   accuracy2400: accuracySummary,
+  pinyinTable: { checked: pinyinTableChecked, mismatches: pinyinTableMismatch },
   edgeCases: { zzzzFalseHits, dijingHits },
 };
 
@@ -229,6 +255,7 @@ if (GATE) {
   if (report.edgeCases.dijingHits === 0) errors.push("狄泾花园（同音错字）仍未召回");
   if (report.accuracy2400.dropMid.emptyPct >= 1.0) errors.push(`dropMid 空结果率 ${report.accuracy2400.dropMid.emptyPct}% >= 1.0%`);
   if (report.accuracy2400.pinyinFull.top1Pct < 98.5) errors.push(`pinyinFull top1 ${report.accuracy2400.pinyinFull.top1Pct}% < 98.5%`);
+  if (report.pinyinTable.mismatches > 0) errors.push(`运行时拼音表与 pinyin-source 不一致 ${report.pinyinTable.mismatches}/${report.pinyinTable.checked} 个名字`);
   if (report.payload.appCssGzipKB > 30) errors.push(`app.css gzip ${report.payload.appCssGzipKB}KB > 30KB（base64 大图未外置）`);
 
   if (errors.length > 0) {
