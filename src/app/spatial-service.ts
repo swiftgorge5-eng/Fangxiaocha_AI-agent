@@ -17,6 +17,7 @@ import {
   onSpatialReady,
   primeSpatial,
   spatialSnapshot,
+  spatialStatus,
 } from "../evidence/spatial-runtime.ts";
 
 export type SpatialStatus = "loading" | "ready" | "unavailable";
@@ -38,16 +39,10 @@ export interface SpatialService {
 }
 
 export function installSpatialService(): SpatialService {
-  let state: SpatialStatus = "loading";
   let started: Promise<unknown> | null = null;
 
   function ensurePrimed(): Promise<unknown> {
-    if (!started) {
-      started = primeSpatial().then((index) => {
-        state = index ? "ready" : "unavailable";
-        return index;
-      });
-    }
+    if (!started) started = primeSpatial();
     return started;
   }
 
@@ -55,7 +50,10 @@ export function installSpatialService(): SpatialService {
     label: "本地历史资料库",
     status: () => {
       void ensurePrimed();
-      return state;
+      // 必须读 runtime 的实时状态：onSpatialReady 的 notify 可能早于本地 promise.then，
+      // 用本地 state 会让报告页永久停在“正在匹配…”。
+      const runtime = spatialStatus();
+      return runtime === "ready" ? "ready" : runtime === "unavailable" ? "unavailable" : "loading";
     },
     ready: async () => Boolean(await ensurePrimed()),
     nearby: (query) => {
