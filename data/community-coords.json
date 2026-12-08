@@ -1,7 +1,7 @@
 {
   "schema": "community-coords/v1",
   "crs": "GCJ-02",
-  "generated_at": "2026-12-08T06:03:55.895Z",
+  "generated_at": "2026-12-08T06:42:01.290Z",
   "source": "amap-web-service",
   "city_default": "上海市",
   "records": {
@@ -546,8 +546,18 @@
       ]
     },
     "SH056": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "蕃瓜弄小区",
+      "district": "静安区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "verified",
+          "lng": 121.461579,
+          "lat": 31.246549
+        }
+      ]
     },
     "SH057": {
       "status": "resolved",
@@ -768,8 +778,18 @@
       "reason": "CLUSTER_REJECTED"
     },
     "SH074": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "五钢淞冶公寓",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.4955,
+          "lat": 31.373486
+        }
+      ]
     },
     "SH075": {
       "status": "resolved",
@@ -836,8 +856,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.496263,
-          "lat": 31.379576
+          "lng": 121.497625,
+          "lat": 31.380477
         }
       ]
     },
@@ -1074,8 +1094,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.485612,
-          "lat": 31.404738
+          "lng": 121.485982,
+          "lat": 31.40751
         }
       ]
     },
@@ -1430,8 +1450,18 @@
       ]
     },
     "SH122": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "华馨园 （蕰川路1438号）",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.430993,
+          "lat": 31.360322
+        }
+      ]
     },
     "SH123": {
       "status": "resolved",
@@ -1491,7 +1521,7 @@
     },
     "SH127": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH128": {
       "status": "resolved",
@@ -1634,8 +1664,18 @@
       ]
     },
     "SH138": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "逸兴公寓",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.499448,
+          "lat": 31.348084
+        }
+      ]
     },
     "SH139": {
       "status": "resolved",
@@ -1666,8 +1706,18 @@
       ]
     },
     "SH141": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "新逸兴公寓",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.499448,
+          "lat": 31.348084
+        }
+      ]
     },
     "SH142": {
       "status": "resolved",
@@ -1782,18 +1832,8 @@
       ]
     },
     "SH150": {
-      "status": "resolved",
-      "name": "长江路小区（直管房）",
-      "district": "宝山区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.493198,
-          "lat": 31.35061
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH151": {
       "status": "resolved",
@@ -1950,16 +1990,46 @@
       ]
     },
     "SH162": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "馨家园C1（七）",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.359114,
+          "lat": 31.362949
+        }
+      ]
     },
     "SH163": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "馨家园B2（9）",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.365551,
+          "lat": 31.363347
+        }
+      ]
     },
     "SH164": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "馨家园B3（十）",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.364716,
+          "lat": 31.35881
+        }
+      ]
     },
     "SH165": {
       "status": "resolved",
@@ -2082,8 +2152,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.431988,
-          "lat": 31.307074
+          "lng": 121.423996,
+          "lat": 31.33367
         }
       ]
     },
@@ -2438,8 +2508,18 @@
       ]
     },
     "SH199": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "好天缘",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.447033,
+          "lat": 31.325401
+        }
+      ]
     },
     "SH200": {
       "status": "resolved",
@@ -2527,7 +2607,7 @@
     },
     "SH206": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH207": {
       "status": "resolved",
@@ -2600,18 +2680,8 @@
       ]
     },
     "SH212": {
-      "status": "resolved",
-      "name": "通河一村1-4、69-70、72号",
-      "district": "宝山区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.450088,
-          "lat": 31.33528
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH213": {
       "status": "resolved",
@@ -3458,26 +3528,26 @@
       ]
     },
     "SH274": {
-      "status": "resolved",
-      "name": "水产大楼",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.754601,
-          "lat": 31.053283
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH275": {
       "status": "unresolved",
       "reason": "SUSPECT_AOI"
     },
     "SH276": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "育新1、4号",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.757627,
+          "lat": 31.045699
+        }
+      ]
     },
     "SH277": {
       "status": "resolved",
@@ -3494,18 +3564,8 @@
       ]
     },
     "SH278": {
-      "status": "resolved",
-      "name": "工业新村",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.761278,
-          "lat": 31.046986
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH279": {
       "status": "resolved",
@@ -3551,11 +3611,21 @@
     },
     "SH282": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH283": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "南粮新村（1-2号）",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.761284,
+          "lat": 31.048056
+        }
+      ]
     },
     "SH284": {
       "status": "resolved",
@@ -3626,8 +3696,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.759909,
-          "lat": 31.046524
+          "lng": 121.759465,
+          "lat": 31.04736
         }
       ]
     },
@@ -3660,26 +3730,16 @@
       ]
     },
     "SH292": {
-      "status": "resolved",
-      "name": "卫星东路20号",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.759358,
-          "lat": 31.044085
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH293": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH294": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH295": {
       "status": "resolved",
@@ -3697,29 +3757,29 @@
     },
     "SH296": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH297": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
-    },
-    "SH298": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
-    },
-    "SH299": {
       "status": "resolved",
-      "name": "靖海桥大楼",
+      "name": "农机监理所",
       "district": "浦东新区",
       "city": "上海市",
       "anchors": [
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.768322,
-          "lat": 31.046206
+          "lng": 121.75145,
+          "lat": 31.0455
         }
       ]
+    },
+    "SH298": {
+      "status": "unresolved",
+      "reason": "NO_MATCH"
+    },
+    "SH299": {
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH300": {
       "status": "resolved",
@@ -3806,8 +3866,18 @@
       ]
     },
     "SH306": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "华观小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.762293,
+          "lat": 31.050241
+        }
+      ]
     },
     "SH307": {
       "status": "resolved",
@@ -3825,11 +3895,11 @@
     },
     "SH308": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH309": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH310": {
       "status": "resolved",
@@ -3861,7 +3931,7 @@
     },
     "SH312": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH313": {
       "status": "resolved",
@@ -3900,14 +3970,24 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.894931,
-          "lat": 30.879422
+          "lng": 121.764477,
+          "lat": 31.044966
         }
       ]
     },
     "SH316": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "南雅苑",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.764616,
+          "lat": 31.049357
+        }
+      ]
     },
     "SH317": {
       "status": "resolved",
@@ -3938,18 +4018,8 @@
       ]
     },
     "SH319": {
-      "status": "resolved",
-      "name": "勤丰教师楼",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.77597,
-          "lat": 31.044081
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH320": {
       "status": "resolved",
@@ -3980,42 +4050,42 @@
       ]
     },
     "SH322": {
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
+    },
+    "SH323": {
       "status": "resolved",
-      "name": "城南路154弄",
+      "name": "黄汇新村",
       "district": "浦东新区",
       "city": "上海市",
       "anchors": [
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.770247,
-          "lat": 31.042903
+          "lng": 121.770259,
+          "lat": 31.043769
         }
       ]
     },
-    "SH323": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
-    },
     "SH324": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH325": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH326": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH327": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH328": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH329": {
       "status": "resolved",
@@ -4046,8 +4116,18 @@
       ]
     },
     "SH331": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "人保住宅楼",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.652955,
+          "lat": 31.02973
+        }
+      ]
     },
     "SH332": {
       "status": "resolved",
@@ -4092,8 +4172,18 @@
       ]
     },
     "SH335": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "用电大楼",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.692301,
+          "lat": 31.188849
+        }
+      ]
     },
     "SH336": {
       "status": "resolved",
@@ -4110,8 +4200,18 @@
       ]
     },
     "SH337": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "福照公寓",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.735598,
+          "lat": 31.039288
+        }
+      ]
     },
     "SH338": {
       "status": "resolved",
@@ -4254,18 +4354,8 @@
       ]
     },
     "SH348": {
-      "status": "resolved",
-      "name": "卫星东路18弄",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.759104,
-          "lat": 31.044159
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH349": {
       "status": "resolved",
@@ -4450,12 +4540,22 @@
       ]
     },
     "SH362": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "佳华楼",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.776018,
+          "lat": 31.022147
+        }
+      ]
     },
     "SH363": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH364": {
       "status": "resolved",
@@ -4683,7 +4783,7 @@
     },
     "SH380": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH381": {
       "status": "resolved",
@@ -4914,18 +5014,8 @@
       ]
     },
     "SH398": {
-      "status": "resolved",
-      "name": "城东大楼",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.765002,
-          "lat": 31.0452
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH399": {
       "status": "resolved",
@@ -5138,8 +5228,18 @@
       ]
     },
     "SH414": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "惠丰园小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.7633,
+          "lat": 31.051364
+        }
+      ]
     },
     "SH415": {
       "status": "resolved",
@@ -5776,8 +5876,18 @@
       ]
     },
     "SH461": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "爱法小天地",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.520239,
+          "lat": 31.218848
+        }
+      ]
     },
     "SH462": {
       "status": "resolved",
@@ -5935,11 +6045,21 @@
     },
     "SH473": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH474": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "爵士大厦",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.52898,
+          "lat": 31.224671
+        }
+      ]
     },
     "SH475": {
       "status": "resolved",
@@ -5998,8 +6118,18 @@
       ]
     },
     "SH479": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "集成小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.517333,
+          "lat": 31.219285
+        }
+      ]
     },
     "SH480": {
       "status": "resolved",
@@ -6686,18 +6816,8 @@
       ]
     },
     "SH531": {
-      "status": "resolved",
-      "name": "福泉路398弄",
-      "district": "长宁区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.359625,
-          "lat": 31.206066
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH532": {
       "status": "resolved",
@@ -6897,7 +7017,7 @@
     },
     "SH546": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH547": {
       "status": "resolved",
@@ -7096,18 +7216,8 @@
       ]
     },
     "SH561": {
-      "status": "resolved",
-      "name": "远东一村",
-      "district": "杨浦区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "verified",
-          "lng": 121.539383,
-          "lat": 31.298166
-        }
-      ]
+      "status": "unresolved",
+      "reason": "CLUSTER_REJECTED"
     },
     "SH562": {
       "status": "resolved",
@@ -7725,7 +7835,7 @@
     },
     "SH608": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH609": {
       "status": "resolved",
@@ -7840,18 +7950,8 @@
       ]
     },
     "SH617": {
-      "status": "resolved",
-      "name": "化工一四村（青春河以北）屋面及相关设施改造项目",
-      "district": "徐汇区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.423173,
-          "lat": 31.142786
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH618": {
       "status": "resolved",
@@ -7896,18 +7996,8 @@
       ]
     },
     "SH621": {
-      "status": "resolved",
-      "name": "洋泾街道凌多小区屋面及相关设施改造项目",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.545731,
-          "lat": 31.241003
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH622": {
       "status": "resolved",
@@ -7932,8 +8022,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.34489,
-          "lat": 31.176082
+          "lng": 121.503297,
+          "lat": 31.07763
         }
       ]
     },
@@ -7956,8 +8046,18 @@
       ]
     },
     "SH626": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "梅陇镇高兴花园二-四街坊“美丽家园“综合修缮项目",
+      "district": "闵行区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.505667,
+          "lat": 31.081152
+        }
+      ]
     },
     "SH627": {
       "status": "resolved",
@@ -8076,18 +8176,8 @@
       ]
     },
     "SH636": {
-      "status": "resolved",
-      "name": "延安中路1000号优秀历史建筑屋面修缮工程",
-      "district": "静安区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.45206,
-          "lat": 31.224649
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH637": {
       "status": "resolved",
@@ -8203,7 +8293,7 @@
     },
     "SH645": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH646": {
       "status": "resolved",
@@ -8228,8 +8318,8 @@
         {
           "kind": "entity",
           "confidence": "matched",
-          "lng": 121.502465,
-          "lat": 31.16281
+          "lng": 121.508547,
+          "lat": 31.174826
         }
       ]
     },
@@ -8322,18 +8412,8 @@
       "reason": "NO_MATCH"
     },
     "SH655": {
-      "status": "resolved",
-      "name": "城桥镇城中社区美丽家园改造项目",
-      "district": "崇明区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.400059,
-          "lat": 31.624686
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH656": {
       "status": "resolved",
@@ -8420,8 +8500,18 @@
       ]
     },
     "SH662": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "古美路街道华梅花苑“美丽家园”综合修缮项目",
+      "district": "闵行区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.403292,
+          "lat": 31.155154
+        }
+      ]
     },
     "SH663": {
       "status": "resolved",
@@ -8509,7 +8599,7 @@
     },
     "SH669": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH670": {
       "status": "resolved",
@@ -8568,8 +8658,18 @@
       ]
     },
     "SH674": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "七宝镇红明一、二村”美丽家园“综合修缮项目",
+      "district": "闵行区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.362196,
+          "lat": 31.181729
+        }
+      ]
     },
     "SH675": {
       "status": "resolved",
@@ -8706,18 +8806,8 @@
       ]
     },
     "SH686": {
-      "status": "resolved",
-      "name": "杨浦区2022年佳木斯路小区（西块）屋面及相关设施改造工程",
-      "district": "杨浦区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.539383,
-          "lat": 31.298166
-        }
-      ]
+      "status": "unresolved",
+      "reason": "CLUSTER_REJECTED"
     },
     "SH687": {
       "status": "resolved",
@@ -8893,7 +8983,7 @@
     },
     "SH700": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH701": {
       "status": "resolved",
@@ -8989,7 +9079,7 @@
     },
     "SH709": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH710": {
       "status": "resolved",
@@ -9123,7 +9213,7 @@
     },
     "SH720": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH721": {
       "status": "unresolved",
@@ -9237,7 +9327,7 @@
     },
     "SH731": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH732": {
       "status": "resolved",
@@ -9287,7 +9377,7 @@
     },
     "SH736": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH737": {
       "status": "resolved",
@@ -9449,21 +9539,11 @@
     },
     "SH749": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH750": {
-      "status": "resolved",
-      "name": "中山街道蓝天二村、中山东路32弄修缮",
-      "district": "松江区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.254306,
-          "lat": 31.008193
-        }
-      ]
+      "status": "unresolved",
+      "reason": "NO_MATCH"
     },
     "SH751": {
       "status": "resolved",
@@ -9634,18 +9714,8 @@
       ]
     },
     "SH763": {
-      "status": "resolved",
-      "name": "北蔡镇莲溪三村、莲业新村、莲安西路 125 弄 32 支弄综合整新项目",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "verified",
-          "lng": 121.552686,
-          "lat": 31.178476
-        }
-      ]
+      "status": "unresolved",
+      "reason": "CLUSTER_REJECTED"
     },
     "SH764": {
       "status": "resolved",
@@ -9807,7 +9877,7 @@
     },
     "SH776": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH777": {
       "status": "resolved",
@@ -9908,18 +9978,8 @@
       ]
     },
     "SH784": {
-      "status": "resolved",
-      "name": "城厢社区散居点",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.699459,
-          "lat": 31.192958
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH785": {
       "status": "resolved",
@@ -9936,8 +9996,18 @@
       ]
     },
     "SH786": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "东方城市绿苑",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.68071,
+          "lat": 31.186509
+        }
+      ]
     },
     "SH787": {
       "status": "resolved",
@@ -10193,7 +10263,7 @@
     },
     "SH805": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH806": {
       "status": "resolved",
@@ -10295,7 +10365,7 @@
     },
     "SH813": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH814": {
       "status": "resolved",
@@ -10540,8 +10610,18 @@
       ]
     },
     "SH832": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "鑫龙花苑",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.686254,
+          "lat": 31.190884
+        }
+      ]
     },
     "SH833": {
       "status": "resolved",
@@ -10586,8 +10666,18 @@
       ]
     },
     "SH836": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "御景家园",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.526462,
+          "lat": 31.129724
+        }
+      ]
     },
     "SH837": {
       "status": "resolved",
@@ -10809,7 +10899,7 @@
     },
     "SH854": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH855": {
       "status": "resolved",
@@ -10952,12 +11042,32 @@
       ]
     },
     "SH865": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "泰兴公寓",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.690848,
+          "lat": 31.221244
+        }
+      ]
     },
     "SH866": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "川化新村",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.752148,
+          "lat": 31.051687
+        }
+      ]
     },
     "SH867": {
       "status": "unresolved",
@@ -11314,8 +11424,18 @@
       ]
     },
     "SH893": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "莱金家园",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.582726,
+          "lat": 31.280617
+        }
+      ]
     },
     "SH894": {
       "status": "resolved",
@@ -11431,21 +11551,11 @@
     },
     "SH902": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH903": {
-      "status": "resolved",
-      "name": "莱阳路218号",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "matched",
-          "lng": 121.579517,
-          "lat": 31.272374
-        }
-      ]
+      "status": "unresolved",
+      "reason": "SUSPECT_AOI"
     },
     "SH904": {
       "status": "resolved",
@@ -11788,8 +11898,18 @@
       ]
     },
     "SH929": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "盛逸小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.515664,
+          "lat": 31.205756
+        }
+      ]
     },
     "SH930": {
       "status": "resolved",
@@ -12842,8 +12962,18 @@
       ]
     },
     "SH1005": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "古桐散居地块",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.6164,
+          "lat": 31.20097
+        }
+      ]
     },
     "SH1006": {
       "status": "resolved",
@@ -13070,8 +13200,18 @@
       ]
     },
     "SH1022": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "伟丰路小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.629017,
+          "lat": 31.196482
+        }
+      ]
     },
     "SH1023": {
       "status": "resolved",
@@ -13270,8 +13410,18 @@
       ]
     },
     "SH1037": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "虹御小区",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.628941,
+          "lat": 31.187242
+        }
+      ]
     },
     "SH1038": {
       "status": "resolved",
@@ -13512,18 +13662,8 @@
       ]
     },
     "SH1055": {
-      "status": "resolved",
-      "name": "加东花园",
-      "district": "浦东新区",
-      "city": "上海市",
-      "anchors": [
-        {
-          "kind": "entity",
-          "confidence": "verified",
-          "lng": 121.552686,
-          "lat": 31.178476
-        }
-      ]
+      "status": "unresolved",
+      "reason": "CLUSTER_REJECTED"
     },
     "SH1056": {
       "status": "resolved",
@@ -13638,8 +13778,18 @@
       ]
     },
     "SH1064": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "教师公房",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.557833,
+          "lat": 31.185284
+        }
+      ]
     },
     "SH1065": {
       "status": "resolved",

@@ -79,7 +79,7 @@ for (const anchor of parsed.anchors) {
 }
 const suspectClusters = [];
 for (const [key, names] of byCoord) {
-  if (names.size < 3) continue;
+  if (names.size < 2) continue;
   const shared = longestCommonSubstring([...names]);
   if (shared.length >= 3) continue;
   if (shared.length === 2 && !GENERIC_CLUSTER_TOKEN.test(shared)) continue;
@@ -109,7 +109,7 @@ if (args.strict === true) {
   const failures = [];
   if (coverage < 0.9) failures.push(`覆盖率 ${(coverage * 100).toFixed(1)}% < 90%`);
   if (verifiedRatio < 0.75) failures.push(`verified 占比 ${(verifiedRatio * 100).toFixed(1)}% < 75%`);
-  if (suspectClusters.length > 0) failures.push(`存在 ${suspectClusters.length} 个可疑坐标簇（同一坐标被 ≥3 个无共同语义片段的小区名共用）`);
+  if (suspectClusters.length > 0) failures.push(`存在 ${suspectClusters.length} 个可疑坐标簇（同一坐标被 ≥2 个无共同语义片段的小区名共用）`);
   if (failures.length) {
     console.error(`✗ 未达到质量门槛：${failures.join("；")}`);
     process.exit(1);

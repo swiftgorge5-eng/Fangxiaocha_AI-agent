@@ -8,7 +8,7 @@
  * 这里再做三层清洗：
  *   1) 上海 bbox 过滤（挡住外地同名小区）；
  *   2) 政府/商场/学校/工程名等非住宅 AOI 过滤（防止"浦东新区人民政府"被当成小区）；
- *   3) 坐标簇过滤（同一坐标被 ≥3 个没有共同语义片段的小区名共用 → 判为错误锚点）。
+ *   3) 坐标簇过滤（同一坐标被 ≥2 个没有共同语义片段的小区名共用 → 判为错误锚点）。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,8 +17,10 @@ import { COORD_CRS, COORD_SCHEMA } from "../../src/evidence/coords.ts";
 import { sameCommunity } from "../../src/ui/map/reverse.ts";
 
 const SHANGHAI_BBOX = { minLng: 120.85, maxLng: 122.12, minLat: 30.68, maxLat: 31.88 };
-/** 硬拦截：政府/行政/工程类 AOI，不能作为小区锚点。商场、酒店等由运行时命名层继续过滤。 */
+/** 硬拦截：政府/行政/工程类 AOI，不能作为小区锚点。 */
 const HARD_SUSPECT_AOI = /(人民政府|政府|委员会|街道办|办事处|管理中心|美丽家园|综合修缮|改造|工程|项目|地块)/u;
+/** 软拦截：matched 锚点落在酒店/学校/医院/商场等，绝大多数是地标而不是小区。 */
+const SOFT_SUSPECT_AOI = /(酒店|宾馆|旅馆|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园|停车场|车站|地铁|公司|银行)/u;
 /** 坐标簇里如果共同片段只是这些通用词，不能用来证明是同一小区。 */
 const GENERIC_CLUSTER_TOKEN = /^(小区|花园|花苑|家园|公寓|新村|雅苑|苑|园|院|城|里|庭|府|坊|村|楼|大厦|广场|中心)$/u;
 
@@ -120,7 +122,10 @@ for (const [id, result] of Object.entries(state.records)) {
   );
   const suspect = insideAnchors.filter((anchor) => {
     const aoi = aoiFromReason(reasonByCoord.get(anchorKey(anchor)));
-    if (!HARD_SUSPECT_AOI.test(aoi)) return false;
+    if (!aoi) return false;
+    const hard = HARD_SUSPECT_AOI.test(aoi);
+    const soft = anchor.confidence === "matched" && SOFT_SUSPECT_AOI.test(aoi);
+    if (!hard && !soft) return false;
     // 记录本身就是“XX工程/XX项目”、且 AOI 与记录名实质一致：这是项目点位，不是政府/商场冒充。
     if (anchor.confidence === "verified" && sameCommunity(meta.entity_name, aoi)) return false;
     return true;
@@ -172,7 +177,7 @@ function longestCommonSubstring(names) {
   return best;
 }
 
-// 坐标簇过滤：同一坐标 ≥3 个不同小区名，且没有共同前缀（≥2 字）→ 典型的地标/政府/工程点。
+// 坐标簇过滤：同一坐标 ≥2 个不同小区名，且没有共同语义片段（≥2 字）→ 典型的地标/政府/工程点。
 const byCoord = new Map();
 for (const [id, record] of Object.entries(records)) {
   if (record.status !== "resolved") continue;
@@ -185,7 +190,7 @@ for (const [id, record] of Object.entries(records)) {
 
 for (const [key, entries] of byCoord) {
   const names = [...new Set(entries.map((entry) => entry.name))];
-  if (names.length < 3) continue;
+  if (names.length < 2) continue;
   const shared = longestCommonSubstring(names);
   if (shared.length >= 3) continue;
   if (shared.length === 2 && !GENERIC_CLUSTER_TOKEN.test(shared)) continue;
@@ -267,7 +272,7 @@ const lines = [
   `被拦截记录：${suspectAoi.length} 条`,
   ...suspectAoi.slice(0, 20).map(({ id, name, aoi }) => `- ${id} ${name}：${[...new Set(aoi)].join(" / ")}`),
   "",
-  "## 坐标簇拦截（同一坐标被 ≥3 个没有共同语义片段的小区名共用）",
+  "## 坐标簇拦截（同一坐标被 ≥2 个没有共同语义片段的小区名共用）",
   "",
   `被拦截坐标簇：${clusterRejected.length} 个，涉及记录 ${[...new Set(clusterRejected.flatMap((item) => item.ids))].length} 条`,
   ...clusterRejected.slice(0, 20).map(({ key, names, ids }) => `- ${key}：${names.length} 个名字（${names.slice(0, 3).join(" / ")}…）→ ${ids.length} 条记录`),
