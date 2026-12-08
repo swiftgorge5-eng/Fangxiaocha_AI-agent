@@ -11,6 +11,7 @@
  */
 import "./app/app.css";
 import "./app/location-picker.css";
+import "./app/redesign.css";
 import { installCommunityService } from "./app/community-service.ts";
 import { installFuzzySearchService } from "./app/fuzzy-search-service.ts";
 import { installLocationPicker } from "./app/location-picker.ts";
