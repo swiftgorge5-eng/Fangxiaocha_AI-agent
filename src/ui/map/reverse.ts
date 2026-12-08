@@ -96,7 +96,9 @@ export function sameCommunity(left: string, right: string): boolean {
   if (a === b) return true;
   // 通用词（小区/花园/美丽家园/工程…）不能靠“包含”把不同主体并成一个。
   if (isAdministrativeOrGenericName(a) || isAdministrativeOrGenericName(b)) return false;
-  if (a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a))) return true;
+  // 两个字的短名歧义太大（如“浦江” vs “浦江颐城”），不做包含/相似度兜底。
+  if (a.length < 3 || b.length < 3) return false;
+  if (a.includes(b) || b.includes(a)) return true;
   // 等长但不同名：不再用字符集相似度兜底。
   // 否则「香樟苑 / 香樟园」这种一字之差会以 2/3 ≈ 0.67 被并成一个，
   // 把隔壁小区认成本小区——召回半径才 500 米，这种错并会让提示直接指错楼。

@@ -21,6 +21,7 @@ test("通用词不能靠 includes 把不同主体并成一个", () => {
   assert.equal(sameCommunity("美丽家园", "梅陇镇高兴花园二-四街坊“美丽家园”综合修缮项目"), false);
   assert.equal(sameCommunity("小区", "华观小区"), false);
   assert.equal(sameCommunity("上海市浦东新区人民政府", "育新1、4号"), false);
+  assert.equal(sameCommunity("浦江", "浦江颐城"), false);
   assert.equal(sameCommunity("浦江颐城尚院", "浦江颐城尚院"), true);
   assert.equal(sameCommunity("呼玛三村", "呼玛三村北块"), true);
 });
