@@ -64,9 +64,7 @@ export interface NormalizedTerm {
   isLatinOnly: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// 1. 常见形近字 / 易混通用字映射（仅用于召回与排序，不修改、不合并原始小区）
-// ---------------------------------------------------------------------------
+import { CORPUS_SYLLABLE_CHARS, POLYPHONE_SYLLABLES } from "./pinyin-table.ts";
 
 const SIMILAR_CHAR_GROUPS: readonly string[] = [
   "苑园院原",
@@ -282,20 +280,30 @@ const PINYIN_OVERRIDES: Readonly<Record<string, string>> = {
 const zhCollator = new Intl.Collator("zh-CN");
 const charPinyinCache = new Map<string, string>();
 
-// 在初始化时按当前运行时的 zh-CN Collator 排序，确保二分查找严格单调
-const SORTED_BOUNDARIES: readonly (readonly [string, string])[] = [...PINYIN_BOUNDARIES].sort(
-  (a, b) => zhCollator.compare(a[1], b[1]),
-);
+// 启动即从构建期静态表预填充 O(1) 缓存（覆盖知识库全部汉字与常见同音字，0 次 Collator 调用）
+for (const [syllable, chars] of Object.entries(CORPUS_SYLLABLE_CHARS)) {
+  for (const ch of chars) {
+    if (!charPinyinCache.has(ch)) {
+      charPinyinCache.set(ch, syllable);
+    }
+  }
+}
+for (const [ch, py] of Object.entries(PINYIN_OVERRIDES)) {
+  charPinyinCache.set(ch, py);
+}
+
+// 仅在用户输入了静态表之外的罕见汉字时，才惰性初始化一次 Collator 音节边界表兜底
+let sortedBoundaries: readonly (readonly [string, string])[] | null = null;
+function getSortedBoundaries(): readonly (readonly [string, string])[] {
+  if (!sortedBoundaries) {
+    sortedBoundaries = [...PINYIN_BOUNDARIES].sort((a, b) => zhCollator.compare(a[1], b[1]));
+  }
+  return sortedBoundaries;
+}
 
 function charToPinyin(ch: string): string {
   const cached = charPinyinCache.get(ch);
   if (cached !== undefined) return cached;
-
-  const override = PINYIN_OVERRIDES[ch];
-  if (override) {
-    charPinyinCache.set(ch, override);
-    return override;
-  }
 
   if (!CJK_RE.test(ch)) {
     const low = ch.toLowerCase();
@@ -303,12 +311,13 @@ function charToPinyin(ch: string): string {
     return low;
   }
 
+  const boundaries = getSortedBoundaries();
   let lo = 0;
-  let hi = SORTED_BOUNDARIES.length - 1;
+  let hi = boundaries.length - 1;
   let ans = 0;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    const cmp = zhCollator.compare(SORTED_BOUNDARIES[mid][1], ch);
+    const cmp = zhCollator.compare(boundaries[mid][1], ch);
     if (cmp <= 0) {
       ans = mid;
       lo = mid + 1;
@@ -316,7 +325,7 @@ function charToPinyin(ch: string): string {
       hi = mid - 1;
     }
   }
-  const syllable = SORTED_BOUNDARIES[ans]?.[0] ?? "";
+  const syllable = boundaries[ans]?.[0] ?? "";
   charPinyinCache.set(ch, syllable);
   return syllable;
 }
@@ -345,6 +354,9 @@ export function toPinyin(text: string): PinyinResult {
 // 4. 编辑距离（Levenshtein）
 // ---------------------------------------------------------------------------
 
+let levPrev = new Int32Array(64);
+let levCurr = new Int32Array(64);
+
 export function levenshteinDistance(a: string, b: string, maxLimit = Infinity): number {
   if (a === b) return 0;
   const la = a.length;
@@ -353,8 +365,13 @@ export function levenshteinDistance(a: string, b: string, maxLimit = Infinity): 
   if (lb === 0) return la;
   if (Math.abs(la - lb) > maxLimit) return maxLimit + 1;
 
-  const prev = new Int32Array(lb + 1);
-  const curr = new Int32Array(lb + 1);
+  if (lb + 1 > levPrev.length) {
+    const nextSize = Math.max(lb + 1, levPrev.length * 2);
+    levPrev = new Int32Array(nextSize);
+    levCurr = new Int32Array(nextSize);
+  }
+  const prev = levPrev;
+  const curr = levCurr;
   for (let j = 0; j <= lb; j++) prev[j] = j;
 
   for (let i = 1; i <= la; i++) {
@@ -372,7 +389,7 @@ export function levenshteinDistance(a: string, b: string, maxLimit = Infinity): 
       if (v < rowMin) rowMin = v;
     }
     if (rowMin > maxLimit) return maxLimit + 1;
-    prev.set(curr);
+    for (let j = 0; j <= lb; j++) prev[j] = curr[j];
   }
   return prev[lb];
 }
@@ -387,32 +404,112 @@ export function isSimilarCharMatch(a: string, b: string): boolean {
 // 5. 索引结构与六路召回
 // ---------------------------------------------------------------------------
 
+interface PinyinVariant {
+  full: string;
+  initials: string;
+  coreInitials: string;
+  syllableJoined: string;
+  strippedSyllableJoined: string;
+  syllableCount: number;
+  boundaryFlags: Uint8Array;
+}
+
 interface IndexedText {
   raw: string;
   norm: string;
   canonical: string;
   pinyinFull: string;
   pinyinInitials: string;
+  variants: PinyinVariant[];
 }
 
 interface IndexedEntry<T extends CommunityEntry> {
   entry: T;
   normCity: string;
   normDistrict: string;
+  normLen: number;
+  sortRank: number;
   name: IndexedText;
   aliases: IndexedText[];
   addressNorm: string;
 }
 
+const GENERIC_SUFFIX_RE = /(小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府)$/u;
+const LEADING_PROJECT_PREFIX_RE = /^(?:\d{4}年)?(?:上海市)?(?:浦东新区|闵行区|松江区|宝山区|嘉定区|青浦区|奉贤区|金山区|崇明区|徐汇区|长宁区|普陀区|静安区|虹口区|杨浦区|黄浦区)?(?:精品小区)?/u;
+const REPEATED_GIBBERISH_RE = /^([a-z0-9])\1{3,}$/u;
+
+function buildVariantFromSyllables(syllables: readonly string[], strippedLen: number, prefixSkipCount: number): PinyinVariant {
+  let full = "";
+  let initials = "";
+  const offsets: number[] = [];
+  for (let i = 0; i < syllables.length; i++) {
+    const s = syllables[i];
+    if (!s) continue;
+    offsets.push(full.length);
+    full += s;
+    initials += s[0];
+  }
+  const boundaryFlags = new Uint8Array(full.length + 1);
+  for (let i = 0; i < offsets.length; i++) boundaryFlags[offsets[i]] = 1;
+  const coreInitials = prefixSkipCount > 0 && prefixSkipCount < initials.length
+    ? initials.slice(prefixSkipCount)
+    : initials;
+  const syllableJoined = `|${syllables.join("|")}|`;
+  const strippedSyllables = strippedLen >= 2 && strippedLen < syllables.length
+    ? syllables.slice(0, strippedLen)
+    : syllables;
+  const strippedSyllableJoined = `|${strippedSyllables.join("|")}|`;
+  return {
+    full,
+    initials,
+    coreInitials,
+    syllableJoined,
+    strippedSyllableJoined,
+    syllableCount: syllables.length,
+    boundaryFlags,
+  };
+}
+
+function expandPinyinVariants(norm: string): PinyinVariant[] {
+  if (!norm) return [];
+  const stripped = norm.replace(GENERIC_SUFFIX_RE, "");
+  const strippedLen = [...stripped].length;
+  const afterPrefix = norm.replace(LEADING_PROJECT_PREFIX_RE, "");
+  const prefixSkipCount = [...norm].length - [...afterPrefix].length;
+
+  let combos: string[][] = [[]];
+  for (const ch of norm) {
+    let options: readonly string[];
+    if (CJK_RE.test(ch)) {
+      options = POLYPHONE_SYLLABLES[ch] ?? [charToPinyin(ch)];
+    } else {
+      options = [ch.toLowerCase()];
+    }
+    if (options.length > 1 && combos.length * options.length <= 8) {
+      const next: string[][] = [];
+      for (const prefix of combos) {
+        for (const opt of options) next.push([...prefix, opt]);
+      }
+      combos = next;
+    } else {
+      const primary = options[0] ?? "";
+      for (const prefix of combos) prefix.push(primary);
+    }
+  }
+  return combos.map((syls) => buildVariantFromSyllables(syls, strippedLen, prefixSkipCount));
+}
+
 function indexText(raw: string): IndexedText {
   const term = normalizeSearchTerm(raw);
-  const py = toPinyin(term.normalized);
+  const variants = expandPinyinVariants(term.normalized);
+  const primary = variants[0];
   return {
     raw,
     norm: term.normalized,
     canonical: term.canonical,
-    pinyinFull: py.full,
-    pinyinInitials: py.initials,
+    pinyinFull: primary?.full ?? "",
+    pinyinInitials: primary?.initials ?? "",
+    variants,
   };
 }
 
@@ -448,15 +545,28 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
     ].filter((s): s is string => typeof s === "string" && s.trim().length > 0);
     const uniqueAliases = [...new Set(aliasStrings)];
 
-    indexed.push({
-      entry,
-      normCity: normalizeCity(entry.city),
-      normDistrict: normalizeDistrict(entry.district),
-      name: indexText(entry.name),
-      aliases: uniqueAliases.map(indexText),
-      addressNorm: normalizeSearchTerm(entry.address ?? "").normalized,
+      const nameText = indexText(entry.name);
+      indexed.push({
+        entry,
+        normCity: normalizeCity(entry.city),
+        normDistrict: normalizeDistrict(entry.district),
+        normLen: nameText.norm.length,
+        sortRank: 0,
+        name: nameText,
+        aliases: uniqueAliases.map(indexText),
+        addressNorm: normalizeSearchTerm(entry.address ?? "").normalized,
+      });
+    }
+
+    // 预计算中文词典序排名：查询排序时只做一次整数减法，0 次 Collator 与 normalize 调用
+    const order = indexed.map((_, idx) => idx);
+    order.sort((ia, ib) => {
+      const cmp = zhCollator.compare(indexed[ia].entry.name, indexed[ib].entry.name);
+      return cmp !== 0 ? cmp : indexed[ia].entry.id.localeCompare(indexed[ib].entry.id);
     });
-  }
+    for (let rank = 0; rank < order.length; rank++) {
+      indexed[order[rank]].sortRank = rank;
+    }
 
   return {
     size: indexed.length,
@@ -468,6 +578,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       const qCanonical = term.canonical;
       const qLen = q.length;
       const qPinyin = term.hasCjk ? toPinyin(q) : null;
+      const qSyllableToken = qPinyin && qPinyin.syllables.length > 0
+        ? `|${qPinyin.syllables.join("|")}|`
+        : "";
+      const isRepeatedGibberish = term.isLatinOnly && REPEATED_GIBBERISH_RE.test(q);
 
       // 城市与行政区：严格硬过滤（PRD §5.3）
       const filterCity = options.city ? normalizeCity(options.city) : "";
@@ -475,10 +589,20 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         ? normalizeDistrict(options.district)
         : "";
 
-      // PRD §4.2(5) & §7.2: 词长 1-2 不启用编辑距离；3-5 允许距离 <= 1；>= 6 允许距离 <= 2
+      // PRD §4.2(5) & §7.2: 词长 1-2 不启用通用编辑距离；3-5 允许距离 <= 1；>= 6 允许距离 <= 2
       const maxEditDist = qLen <= 2 ? 0 : qLen <= 5 ? 1 : 2;
 
-      const results: FuzzySearchMatch<T>[] = [];
+      interface RankedCandidate {
+        entry: T;
+        score: number;
+        reason: FuzzyMatchReason;
+        matchedText: string;
+        charSimilarity: number;
+        lenDiff: number;
+        sortRank: number;
+      }
+
+      const results: RankedCandidate[] = [];
 
       for (const item of indexed) {
         if (filterCity && item.normCity && item.normCity !== filterCity) {
@@ -491,12 +615,25 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         let bestScore = 0;
         let bestReason: FuzzyMatchReason | null = null;
         let bestText = item.name.raw;
+        let bestLatinTarget = "";
 
-        const consider = (score: number, reason: FuzzyMatchReason, matchedText: string): void => {
-          if (score > bestScore) {
+        const consider = (
+          score: number,
+          reason: FuzzyMatchReason,
+          matchedText: string,
+          latinTarget = "",
+        ): void => {
+          if (
+            score > bestScore ||
+            (score === bestScore &&
+              latinTarget &&
+              (!bestLatinTarget ||
+                Math.abs(latinTarget.length - qLen) < Math.abs(bestLatinTarget.length - qLen)))
+          ) {
             bestScore = score;
             bestReason = reason;
             bestText = matchedText;
+            if (latinTarget) bestLatinTarget = latinTarget;
           }
         };
 
@@ -548,47 +685,81 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           }
         }
 
-        // 5. 编辑距离匹配（75 for dist<=1, 60 for dist<=2）
-        if (bestScore < 75 && maxEditDist > 0 && term.hasCjk) {
-          const checkEdit = (target: IndexedText): void => {
-            if (!target.norm) return;
-            const d = levenshteinDistance(q, target.norm, maxEditDist);
-            if (d === 1) {
-              consider(75, "edit_distance_1", target.raw);
-            } else if (d === 2 && maxEditDist >= 2) {
-              consider(60, "edit_distance_2", target.raw);
+        // 5. 编辑距离匹配（75 for dist<=1, 60 for dist<=2；三字名漏中间一字如「尚园->尚景园」归入 60）
+        if (bestScore < 75 && term.hasCjk) {
+          if (maxEditDist > 0) {
+            const checkEdit = (target: IndexedText): void => {
+              if (!target.norm) return;
+              const d = levenshteinDistance(q, target.norm, maxEditDist);
+              if (d === 1) {
+                consider(75, "edit_distance_1", target.raw);
+              } else if (d === 2 && maxEditDist >= 2) {
+                consider(60, "edit_distance_2", target.raw);
+              }
+            };
+            checkEdit(item.name);
+            if (bestScore < 75) {
+              for (const alias of item.aliases) {
+                checkEdit(alias);
+                if (bestScore >= 75) break;
+              }
             }
-          };
-          checkEdit(item.name);
-          if (bestScore < 75) {
-            for (const alias of item.aliases) {
-              checkEdit(alias);
-              if (bestScore >= 75) break;
+          } else if (qLen === 2 && bestScore < 60) {
+            // 精准补齐三字小区名漏中间一字（如「尚园」->「尚景园」），不影响四字及以上（如「紫花」不误命中「紫竹花苑」）
+            if (
+              item.name.norm.length === 3 &&
+              item.name.norm[0] === q[0] &&
+              item.name.norm[2] === q[1]
+            ) {
+              consider(60, "edit_distance_1", item.name.raw);
+            } else {
+              for (const alias of item.aliases) {
+                if (
+                  alias.norm.length === 3 &&
+                  alias.norm[0] === q[0] &&
+                  alias.norm[2] === q[1]
+                ) {
+                  consider(60, "edit_distance_1", alias.raw);
+                  break;
+                }
+              }
             }
           }
         }
 
-        // 6. 拼音匹配（全拼/同音字 70，首字母 50）
+        // 6. 拼音匹配（全拼/同音字 70，首字母 50；支持多音字、音节边界校验与同音前缀/去后缀召回）
         if (bestScore < 70) {
           const checkPinyin = (target: IndexedText): void => {
             if (term.isLatinOnly && qLen >= 2) {
-              if (
-                target.pinyinFull === q ||
-                (qLen >= 4 && target.pinyinFull.includes(q))
-              ) {
-                consider(70, "pinyin_full", target.raw);
-                return;
+              for (const v of target.variants) {
+                if (v.full === q) {
+                  consider(70, "pinyin_full", target.raw, v.full);
+                  return;
+                }
+                if (qLen >= 4 && !isRepeatedGibberish) {
+                  const idx = v.full.indexOf(q);
+                  if (idx !== -1 && v.boundaryFlags[idx] === 1) {
+                    consider(70, "pinyin_full", target.raw, v.full);
+                  }
+                }
+                if (
+                  v.initials === q ||
+                  (!isRepeatedGibberish &&
+                    (v.initials.startsWith(q) || v.coreInitials.startsWith(q)))
+                ) {
+                  consider(50, "pinyin_initials", target.raw, v.initials);
+                }
               }
-              if (
-                target.pinyinInitials === q ||
-                target.pinyinInitials.startsWith(q) ||
-                (qLen >= 3 && target.pinyinInitials.includes(q))
-              ) {
-                consider(50, "pinyin_initials", target.raw);
-              }
-            } else if (term.hasCjk && qPinyin && qLen >= 2) {
-              if (qPinyin.full && target.pinyinFull === qPinyin.full) {
-                consider(70, "pinyin_full", target.raw);
+            } else if (term.hasCjk && qPinyin && qLen >= 2 && qSyllableToken) {
+              for (const v of target.variants) {
+                if (
+                  (v.full && v.full === qPinyin.full) ||
+                  v.strippedSyllableJoined === qSyllableToken ||
+                  (qLen >= 3 && v.syllableJoined.includes(qSyllableToken))
+                ) {
+                  consider(70, "pinyin_full", target.raw, v.full);
+                  return;
+                }
               }
             }
           };
@@ -597,43 +768,60 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           if (bestScore < 70) {
             for (const alias of item.aliases) {
               checkPinyin(alias);
-              if (bestScore >= 70) break;
+              if (bestScore >= 70 && bestLatinTarget.length === qLen) break;
             }
           }
         }
 
         if (bestReason !== null && bestScore > 0) {
+          let sim: number;
+          let lenDiff: number;
+          if (term.isLatinOnly && bestLatinTarget) {
+            // 拉丁拼音查询应与目标拼音串比较相似度和长度差，避免 14 字母全拼错误偏爱 14 字长工程名
+            sim = charSimilarityScore(q, bestLatinTarget);
+            lenDiff = Math.abs(bestLatinTarget.length - qLen);
+          } else if (bestReason === "pinyin_full" && qPinyin && bestLatinTarget) {
+            sim = Math.max(
+              charSimilarityScore(q, item.name.norm),
+              charSimilarityScore(qPinyin.full, bestLatinTarget),
+            );
+            lenDiff = Math.abs(item.normLen - qLen);
+          } else {
+            sim = charSimilarityScore(q, item.name.norm);
+            lenDiff = Math.abs(item.normLen - qLen);
+          }
           results.push({
             entry: item.entry,
             score: bestScore,
             reason: bestReason,
             matchedText: bestText,
-            charSimilarity: charSimilarityScore(q, item.name.norm),
+            charSimilarity: sim,
+            lenDiff,
+            sortRank: item.sortRank,
           });
         }
       }
 
-      // PRD §5.2 排序规则：
-      // 1. 最高分降序
-      // 2. 字符相似度降序
-      // 3. 标准名与搜索词长度差升序
-      // 4. 中文词典序稳定兜底
+      // PRD §5.2 排序规则（0 次运行时 normalize 与 0 次 Collator 调用）：
       results.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         if (Math.abs(b.charSimilarity - a.charSimilarity) > 1e-6) {
           return b.charSimilarity - a.charSimilarity;
         }
-        const lenDiffA = Math.abs(normalizeSearchTerm(a.entry.name).normalized.length - qLen);
-        const lenDiffB = Math.abs(normalizeSearchTerm(b.entry.name).normalized.length - qLen);
-        if (lenDiffA !== lenDiffB) return lenDiffA - lenDiffB;
-        const nameCmp = zhCollator.compare(a.entry.name, b.entry.name);
-        if (nameCmp !== 0) return nameCmp;
-        return a.entry.id.localeCompare(b.entry.id);
+        if (a.lenDiff !== b.lenDiff) return a.lenDiff - b.lenDiff;
+        return a.sortRank - b.sortRank;
       });
 
       const defaultLimit = qLen <= 2 ? 20 : 50;
       const limit = options.limit ?? defaultLimit;
-      return limit > 0 ? results.slice(0, limit) : results;
+      const sliced = limit > 0 ? results.slice(0, limit) : results;
+      return sliced.map(({ entry, score, reason, matchedText, charSimilarity }) => ({
+        entry,
+        score,
+        reason,
+        matchedText,
+        charSimilarity,
+      }));
     },
   };
 }

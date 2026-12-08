@@ -248,3 +248,40 @@ test("PRD §7 & §9: empty query returns [] and 1500-community index searches in
   assert.equal(hits[0].entry.id, "bulk-778");
   assert.ok(elapsed < 500, `expected < 500ms, got ${elapsed.toFixed(2)}ms`);
 });
+
+test("P4a 准确率增强：多音字双路径、同音去后缀、三字名漏中字、全拼长度消歧与乱码首字母拦截", () => {
+  const communities = [
+    { id: "c1", name: "荻泾花园小区", city: "上海市", district: "宝山区" },
+    { id: "c2", name: "中远两湾城", city: "上海市", district: "普陀区" },
+    { id: "c3", name: "尚景园", city: "上海市", district: "闵行区" },
+    { id: "c4", name: "长乐小区", city: "上海市", district: "徐汇区" },
+    { id: "c5", name: "联建小区", city: "上海市", district: "浦东新区" },
+    { id: "c6", name: "孙桥联建小区 （孙桥路 428 弄）", city: "上海市", district: "浦东新区" },
+    { id: "c7", name: "2022年某区住宅修缮整治项目", city: "上海市", district: "虹口区" },
+  ];
+  const index = createFuzzySearchIndex(communities);
+
+  // 1. 同音错字 + 省略“小区”后缀：狄泾花园 -> 荻泾花园小区
+  const dijing = index.search("狄泾花园", { city: "上海" });
+  assert.equal(dijing[0]?.entry.id, "c1");
+
+  // 2. 同音前缀：中远两万 -> 中远两湾城
+  const zhongyuan = index.search("中远两万", { city: "上海" });
+  assert.equal(zhongyuan[0]?.entry.id, "c2");
+
+  // 3. 三字名漏中间一字：尚园 -> 尚景园
+  const shangyuan = index.search("尚园", { city: "上海" });
+  assert.equal(shangyuan[0]?.entry.id, "c3");
+
+  // 4. 多音字多路径：长乐（changle / zhangle / changyue / cl / zl）均可命中
+  assert.equal(index.search("changle", { city: "上海" })[0]?.entry.id, "c4");
+  assert.equal(index.search("zhangle", { city: "上海" })[0]?.entry.id, "c4");
+  assert.equal(index.search("zlxq", { city: "上海" })[0]?.entry.id, "c4");
+
+  // 5. 全拼排序：lianjianxiaoqu 必须把精确全拼「联建小区」排在长名称前面
+  const lianjian = index.search("lianjianxiaoqu", { city: "上海" });
+  assert.equal(lianjian[0]?.entry.id, "c5");
+
+  // 6. 连续重复乱码首字母 zzzz 不得误命中含“住宅整治”的长工程名
+  assert.deepEqual(index.search("zzzz", { city: "上海" }), []);
+});
