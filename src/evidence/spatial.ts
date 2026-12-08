@@ -134,14 +134,19 @@ function anchorScore(anchor: SpatialAnchor): number {
  * 而不是在查询时抛错——构建期产物可能由外部脚本生成，必须在入口处收口。
  */
 export function createSpatialIndex(anchors: readonly SpatialAnchor[]): SpatialIndex {
-  const usable = anchors.filter((anchor) =>
-    isValidPoint(anchor)
-    && typeof anchor.recordId === "string" && anchor.recordId.length > 0
-    && KINDS.includes(anchor.kind)
-    && CONFIDENCES.includes(anchor.confidence));
+  const usable = anchors
+    .filter((anchor) =>
+      isValidPoint(anchor)
+      && typeof anchor.recordId === "string" && anchor.recordId.length > 0
+      && KINDS.includes(anchor.kind)
+      && CONFIDENCES.includes(anchor.confidence))
+    .map((anchor) => ({
+      anchor,
+      normCity: anchor.city ? normalizeCity(anchor.city) : "",
+    }));
 
   const primaryById = new Map<string, SpatialAnchor>();
-  for (const anchor of usable) {
+  for (const { anchor } of usable) {
     const previous = primaryById.get(anchor.recordId);
     if (!previous || anchorScore(anchor) > anchorScore(previous)) {
       primaryById.set(anchor.recordId, anchor);
@@ -165,8 +170,8 @@ export function createSpatialIndex(anchors: readonly SpatialAnchor[]): SpatialIn
       const dLng = (radius / (MIN_METERS_PER_DEG * Math.max(0.01, Math.cos(query.lat * DEG)))) * BBOX_PAD;
 
       const nearest = new Map<string, SpatialMatch>();
-      for (const anchor of usable) {
-        if (city && anchor.city && normalizeCity(anchor.city) !== city) continue;
+      for (const { anchor, normCity } of usable) {
+        if (city && normCity && normCity !== city) continue;
         if (Math.abs(anchor.lat - query.lat) > dLat) continue;
         if (Math.abs(anchor.lng - query.lng) > dLng) continue;
         const distance = haversineMeters(query, anchor);

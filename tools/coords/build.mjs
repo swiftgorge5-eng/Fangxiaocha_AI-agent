@@ -52,15 +52,48 @@ const strategyCount = new Map();
 const confidenceCount = new Map();
 let anchorTotal = 0;
 
+function deduplicateRecordAnchors(rawAnchors) {
+  const membersByLabel = new Map();
+  const nonMembers = [];
+
+  for (const anchor of rawAnchors) {
+    if (anchor.kind === "member" && anchor.label) {
+      const prev = membersByLabel.get(anchor.label);
+      if (!prev || (prev.confidence !== "verified" && anchor.confidence === "verified")) {
+        membersByLabel.set(anchor.label, anchor);
+      }
+    } else {
+      nonMembers.push(anchor);
+    }
+  }
+
+  const verifiedNonMembers = nonMembers.filter((a) => a.confidence === "verified");
+  let chosenNonMembers;
+  if (verifiedNonMembers.length > 0) {
+    // 已有逆地理名称核验通过的精确点时，剔除先前策略留下的粗略 matched 点，防止虚扩 500m 边界
+    const preferred = verifiedNonMembers.find((a) => a.kind === "entity") ?? verifiedNonMembers[0];
+    chosenNonMembers = [preferred];
+  } else if (nonMembers.length > 0) {
+    // 仅有区县一致的 matched 点时，每个本体只保留优先级最高（entity > address）的 1 个代表锚点
+    const preferred = nonMembers.find((a) => a.kind === "entity") ?? nonMembers[0];
+    chosenNonMembers = [preferred];
+  } else {
+    chosenNonMembers = [];
+  }
+
+  return [...chosenNonMembers, ...membersByLabel.values()];
+}
+
 for (const [id, result] of Object.entries(state.records)) {
   const meta = metaById.get(id);
   if (!meta) continue;
-  const anchors = (result.anchors ?? []).filter((anchor) => {
+  const insideAnchors = (result.anchors ?? []).filter((anchor) => {
     const inside = anchor.lng >= SHANGHAI_BBOX.minLng && anchor.lng <= SHANGHAI_BBOX.maxLng
       && anchor.lat >= SHANGHAI_BBOX.minLat && anchor.lat <= SHANGHAI_BBOX.maxLat;
     if (!inside) rejected.push({ id, anchor });
     return inside;
   });
+  const anchors = deduplicateRecordAnchors(insideAnchors);
 
   if (!anchors.length) {
     records[id] = { status: "unresolved", reason: result.reason ?? "NO_MATCH" };

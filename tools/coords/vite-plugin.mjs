@@ -48,7 +48,12 @@ export function serveSpatialCoordsArtifact() {
       const outDir = options?.dir ? path.resolve(options.dir) : path.join(PROJECT_ROOT, "dist");
       const target = path.join(outDir, "data", "community-coords.json");
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(COORDS_FILE, target);
+      try {
+        const compact = JSON.stringify(JSON.parse(fs.readFileSync(COORDS_FILE, "utf8")));
+        fs.writeFileSync(target, compact, "utf8");
+      } catch {
+        fs.copyFileSync(COORDS_FILE, target);
+      }
     },
   };
 }

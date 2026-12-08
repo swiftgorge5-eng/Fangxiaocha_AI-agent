@@ -30,18 +30,36 @@ import {
   type AccuracyQuality,
 } from "../ui/map/geolocate.ts";
 import { ResolveCache } from "../ui/map/resolve-cache.ts";
+import {
+  degradedLocalFallback,
+  hitsFromRegeocode,
+  needsFallbackPlaceSearch,
+} from "../ui/map/regeo-pois.ts";
 import { hasUsablePlace, resolvePlace, type PickedPlace, type ResidentialPoi } from "../ui/map/reverse.ts";
 import { searchNearbyCommunities, type NearbyCommunityHit } from "./amap-nearby.ts";
 import { toAmapPosition } from "./community-service.ts";
 import { formatDistance, type SpatialMatch } from "../evidence/spatial.ts";
-import { findNearbySync, onSpatialReady, spatialSnapshot, spatialStatus } from "../evidence/spatial-runtime.ts";
+import { findNearbySync, onSpatialReady, primeSpatial, spatialSnapshot, spatialStatus } from "../evidence/spatial-runtime.ts";
 
-/** 松手后等这么久再识别，避免惯性滑动的中间帧被当成目标点。 */
-const SETTLE_MS = 700;
+/** 松手后等这么久再发逆地理命名（通道 1 的 500m 本地历史已解耦为实时帧刷新，不受此延迟阻塞）。 */
+const SETTLE_MS = 220;
 /** 两次真实逆地理之间至少间隔这么久，防止连点搜索把配额打满。 */
 const MIN_REQUEST_GAP_MS = 900;
 /** 空间关联提示的召回半径（与 FR-2.3 一致） */
 const HISTORY_RADIUS_M = 500;
+/** 定位精度劣于此阈值（如 IP 粗定位）时不自动跑 500m 空间召回，防止误召回几公里外小区 */
+const MAX_SPATIAL_ACCURACY_M = 300;
+
+interface LocalSearchHit {
+  name: string;
+  district: string;
+  address: string;
+  city: string;
+  lng: number;
+  lat: number;
+  score: number;
+  reason: string;
+}
 
 interface ResolveSnapshot {
   /** 逆地理编码原始结果（缓存后可以换点复用，AOI 在同一个格子里通常不变） */
@@ -104,6 +122,7 @@ let accuracyRing: { setCenter?(position: [number, number]): void; setRadius?(rad
 let pinnedMarker: { setPosition?(position: [number, number]): void } | null = null;
 let debounce = 0;
 let throttleTimer = 0;
+let historyRaf = 0;
 let resolveToken = 0;
 /**
  * 地图实例代号。每次关闭弹层就自增一次，用来丢弃"关闭之后还回来的"异步初始化结果
@@ -119,8 +138,16 @@ let locateController: AbortController | null = null;
 let picked: PickedPlace | null = null;
 /** 上次识别成功时对应的中心点：点「使用这个位置」必须用它，不能用实时中心 */
 let pickedCenter: [number, number] | null = null;
-/** 最近一次解析的准星中心（即使落在空地未识别到小区，索引就绪后也要补刷周边 500 米历史） */
+/** 最近一次准星中心（通道 1 本地历史实时跟随它，不等待逆地理返回） */
 let lastResolvedCenter: [number, number] | null = null;
+/** 当前命名来源标签：「高德识别」或「本地资料库（距你 X 米）」 */
+let namingSourceLabel = "";
+/** 100–200m 本地降级命名时的展示前缀标题（如「附近小区：青溪苑」） */
+let displayOverrideTitle = "";
+/** 逆地理失败且 ≤200m 无本地锚点时，允许在此坐标上手填名称兜底 */
+let manualFallbackCenter: [number, number] | null = null;
+/** 当前中心若来自误差 >300m 的粗定位，标记为 true 以跳过 500m 自动匹配 */
+let suppressHistoryForCoarse = false;
 /**
  * 程序化移动（setCenter / setZoom / setZoomAndCenter）的保护窗口到什么时候为止。
  * 用时间窗口而不是布尔开关：AMap 一次 setCenter 可能连发多组 movestart/moveend，
@@ -136,6 +163,8 @@ let backoffUntil = 0;
 const mapMetrics = {
   geocode: 0,
   poi: 0,
+  poiSkipped: 0,
+  localSearch: 0,
   cacheHit: 0,
   cacheMiss: 0,
   throttled: 0,
@@ -189,6 +218,9 @@ const MARKUP = `
   <strong class="mp-name" id="mp-name">正在准备地图…</strong>
   <p class="mp-address" id="mp-address"></p>
   <p class="mp-meta" id="mp-meta"></p>
+  <div class="mp-manual-wrap" id="mp-manual-wrap" hidden>
+    <input id="mp-manual" class="mp-manual-input" placeholder="未自动识别，可手填此处小区或位置名称" maxlength="60" autocomplete="off" aria-label="手动填写此处位置名称">
+  </div>
   <div class="mp-candidates" id="mp-candidates"></div>
   <div class="mp-history" id="mp-history" role="status" aria-live="polite"></div>
   <button type="button" class="mp-use" data-mp="use" disabled>使用这个位置</button>
@@ -259,6 +291,10 @@ function renderHistory(center: [number, number] | null): void {
     box.innerHTML = "";
     return;
   }
+  if (suppressHistoryForCoarse) {
+    box.innerHTML = '<p class="mp-history-note">当前定位误差超过 300 米，为避免误导已暂停自动匹配周边 500 米记录；拖动准星选定位置后即可查看。</p>';
+    return;
+  }
   const runtimeState = spatialStatus();
   if (runtimeState === "unavailable") {
     box.innerHTML = "";
@@ -319,26 +355,83 @@ function renderCandidates(): void {
     <ul class="mp-cand-list">${rows}</ul>`;
 }
 
+function setUseButton(enabled: boolean, label = "使用这个位置"): void {
+  const use = document.querySelector<HTMLButtonElement>('[data-mp="use"]');
+  if (!use) return;
+  use.disabled = !enabled;
+  use.textContent = label;
+}
+
+function toggleManualInput(visible: boolean): void {
+  const wrap = document.getElementById("mp-manual-wrap");
+  if (!wrap) return;
+  wrap.hidden = !visible;
+  if (!visible) {
+    const input = document.getElementById("mp-manual") as HTMLInputElement | null;
+    if (input) input.value = "";
+  }
+}
+
+function scheduleRealtimeHistory(center: [number, number]): void {
+  lastResolvedCenter = center;
+  if (historyRaf) return;
+  historyRaf = window.requestAnimationFrame(() => {
+    historyRaf = 0;
+    if (lastResolvedCenter) renderHistory(lastResolvedCenter);
+  });
+}
+
+function enterMovingState(): void {
+  picked = null;
+  pickedCenter = null;
+  namingSourceLabel = "";
+  displayOverrideTitle = "";
+  manualFallbackCenter = null;
+  suppressHistoryForCoarse = false;
+  toggleManualInput(false);
+  const nameEl = document.getElementById("mp-name");
+  const addressEl = document.getElementById("mp-address");
+  const metaEl = document.getElementById("mp-meta");
+  if (nameEl) nameEl.textContent = "拖动中，松手识别小区…";
+  if (addressEl) addressEl.textContent = "";
+  if (metaEl) metaEl.textContent = "";
+  setUseButton(false, "松手后识别小区名…");
+}
+
 function renderPlace(): void {
   const nameEl = document.getElementById("mp-name") as HTMLElement | null;
   const addressEl = document.getElementById("mp-address") as HTMLElement | null;
   const metaEl = document.getElementById("mp-meta") as HTMLElement | null;
-  const use = document.querySelector<HTMLButtonElement>('[data-mp="use"]');
   if (!nameEl || !addressEl || !metaEl) return;
   const place = picked && hasUsablePlace(picked) ? picked : null;
   if (place) {
-    nameEl.textContent = place.communityName || place.address || "已识别位置";
+    toggleManualInput(false);
+    nameEl.textContent = displayOverrideTitle || place.communityName || place.address || "已识别位置";
     addressEl.textContent = [place.city, place.district, place.address].filter(Boolean).join(" · ");
+    const source = namingSourceLabel || "高德识别";
     const how = place.precision === "area" ? "命中小区的面" : place.precision === "nearby" ? "附近住宅点" : "只有门牌地址";
-    metaEl.textContent = place.distance != null ? `识别方式：${how} · 距离准星约 ${place.distance} 米` : `识别方式：${how}`;
-    if (use) use.disabled = false;
-    renderHistory(pickedCenter);
+    const detail = namingSourceLabel.startsWith("本地资料库")
+      ? `识别来源：${source}`
+      : (place.distance != null ? `识别来源：${source} · ${how}（距准星约 ${place.distance} 米）` : `识别来源：${source} · ${how}`);
+    metaEl.textContent = detail;
+    setUseButton(true, "使用这个位置");
+    if (pickedCenter) renderHistory(pickedCenter);
+  } else if (manualFallbackCenter) {
+    nameEl.textContent = "暂未自动识别到小区名";
+    addressEl.textContent = `${activeCity.name} · 可拖动准星重试，或在下方手动输入此处名称`;
+    metaEl.textContent = "周边 200 米内无本地收录锚点，不自动套用远处小区名";
+    toggleManualInput(true);
+    const manualInput = document.getElementById("mp-manual") as HTMLInputElement | null;
+    const hasManual = Boolean(manualInput?.value.trim());
+    setUseButton(true, hasManual ? "使用这个位置" : "输入名称后使用这个位置");
+    renderHistory(manualFallbackCenter);
   } else {
+    toggleManualInput(false);
     nameEl.textContent = "还没有识别到小区";
     addressEl.textContent = "";
     metaEl.textContent = "";
-    if (use) use.disabled = true;
-    renderHistory(null);
+    setUseButton(false, "使用这个位置");
+    renderHistory(lastResolvedCenter);
   }
 }
 
@@ -351,6 +444,10 @@ function resetSession(): void {
   debounce = 0;
   window.clearTimeout(throttleTimer);
   throttleTimer = 0;
+  if (historyRaf) {
+    window.cancelAnimationFrame(historyRaf);
+    historyRaf = 0;
+  }
   window.clearTimeout(searchTimer);
   searchTimer = 0;
   searchInFlight = false;
@@ -363,6 +460,10 @@ function resetSession(): void {
   programmaticUntil = 0;
   pickedCenter = null;
   lastResolvedCenter = null;
+  namingSourceLabel = "";
+  displayOverrideTitle = "";
+  manualFallbackCenter = null;
+  suppressHistoryForCoarse = false;
   lastLocateAccuracy = null;
   searchCandidateCount = 0;
   candidateList = [];
@@ -398,14 +499,58 @@ function residentialPoisFromHits(hits: readonly NearbyCommunityHit[], center: [n
   }));
 }
 
+function applyDegradedNaming(center: [number, number], basePlace?: PickedPlace | null): boolean {
+  if (activeCity.hasLibrary && spatialSnapshot() !== null) {
+    const localNear = findNearbySync({
+      lng: center[0],
+      lat: center[1],
+      radiusM: 200,
+      limit: 1,
+      city: activeCity.name,
+    });
+    const fallback = degradedLocalFallback(localNear, {
+      city: basePlace?.city || activeCity.name,
+      district: basePlace?.district,
+      address: basePlace?.address,
+    });
+    if (fallback) {
+      picked = fallback.place;
+      pickedCenter = center;
+      namingSourceLabel = fallback.sourceLabel;
+      displayOverrideTitle = fallback.displayTitle;
+      manualFallbackCenter = null;
+      return true;
+    }
+  }
+  if (basePlace && hasUsablePlace(basePlace)) {
+    picked = basePlace;
+    pickedCenter = center;
+    namingSourceLabel = "高德识别";
+    displayOverrideTitle = "";
+    manualFallbackCenter = null;
+    return true;
+  }
+  picked = null;
+  pickedCenter = null;
+  namingSourceLabel = "";
+  displayOverrideTitle = "";
+  manualFallbackCenter = center;
+  return false;
+}
+
 function applyResolve(snapshot: ResolveSnapshot): void {
   const place = resolvePlace(snapshot.regeocode, residentialPoisFromHits(snapshot.hits, snapshot.center));
-  picked = place && hasUsablePlace(place) ? place : null;
-  // 名字与坐标必须同源：记住这次识别的中心点，而不是点击那一刻的实时中心。
-  pickedCenter = picked ? snapshot.center : null;
   lastResolvedCenter = snapshot.center;
+  if (place && place.communityName) {
+    picked = place;
+    pickedCenter = snapshot.center;
+    namingSourceLabel = "高德识别";
+    displayOverrideTitle = "";
+    manualFallbackCenter = null;
+  } else {
+    applyDegradedNaming(snapshot.center, place);
+  }
   renderPlace();
-  // 即使当前准星落在道路/空地（未识别出小区名称），只要坐标已知，仍应展示周边 500 米历史记录。
   if (!pickedCenter) renderHistory(snapshot.center);
   setPhase("ready");
   if (picked) {
@@ -416,12 +561,20 @@ function applyResolve(snapshot: ResolveSnapshot): void {
     lastLocateAccuracy = null;
   } else {
     lastLocateAccuracy = null;
-    setMessage("这个位置附近没有采集到小区，请放大后把准星拖进小区内部。", "error");
+    setMessage("这个位置附近未自动识别到小区名，可拖动准星重试或在下方手填名称。", "error");
   }
 }
 
 function resolveAt(lng: number, lat: number): void {
-  if (!geocoderRef) return;
+  // 通道 1（本地 500m 历史）：0 网络、立即渲染，绝不等高德逆地理或节流定时器
+  lastResolvedCenter = [lng, lat];
+  renderHistory([lng, lat]);
+
+  if (!geocoderRef) {
+    applyDegradedNaming([lng, lat], null);
+    renderPlace();
+    return;
+  }
   const token = ++resolveToken;
   window.clearTimeout(throttleTimer);
   throttleTimer = 0;
@@ -435,6 +588,14 @@ function resolveAt(lng: number, lat: number): void {
   }
   mapMetrics.cacheMiss += 1;
 
+  // 通道 2 进入 settling：旧名称作废，按钮禁用显示「正在识别小区名…」
+  picked = null;
+  pickedCenter = null;
+  manualFallbackCenter = null;
+  toggleManualInput(false);
+  const nameEl = document.getElementById("mp-name");
+  if (nameEl) nameEl.textContent = "正在识别小区名…";
+  setUseButton(false, "正在识别小区名…");
   setPhase("resolving");
   setMessage("正在识别这个位置…");
 
@@ -462,8 +623,7 @@ function fetchResolve(lng: number, lat: number, token: number): void {
   geocoder.getAddress([lng, lat], (status, result) => {
     if (token !== resolveToken) return;
     if (status !== "complete") {
-      picked = null;
-      pickedCenter = null;
+      const hasFallback = applyDegradedNaming([lng, lat], null);
       renderPlace();
       setPhase("ready");
       if (status === "error") {
@@ -471,21 +631,36 @@ function fetchResolve(lng: number, lat: number, token: number): void {
         mapMetrics.failures += 1;
         const delay = Math.min(8_000, 1_000 * 2 ** (consecutiveFailures - 1));
         backoffUntil = Date.now() + delay;
-        setMessage("高德接口暂时繁忙或受限，可稍后拖动重试或直接搜索小区名。", "error");
+        setMessage(
+          hasFallback
+            ? "高德接口受限，已用 200 米内本地资料库辅助命名；请核对后使用。"
+            : "高德接口暂时繁忙或受限，可在下方手动输入位置名称或直接搜索小区名。",
+          "error",
+        );
       } else {
         consecutiveFailures = 0;
         backoffUntil = 0;
-        setMessage("这个点没有查到地名，请拖动到小区内部再试。", "error");
+        setMessage("这个点没有查到地名，请拖动到小区内部或在下方手填名称。", "error");
       }
       return;
     }
     consecutiveFailures = 0;
     backoffUntil = 0;
     const regeocode = result.regeocode ?? null;
+    const regeoHits = hitsFromRegeocode(regeocode, [lng, lat]);
+    // 条件化 PlaceSearch：regeocode.pois 已含合格带坐标住宅点时省掉第 2 次网络请求
+    if (!needsFallbackPlaceSearch(regeocode, regeoHits)) {
+      mapMetrics.poiSkipped += 1;
+      const snapshot: ResolveSnapshot = { regeocode, hits: regeoHits, center: [lng, lat] };
+      resolveCache.set({ lng, lat }, snapshot);
+      applyResolve(snapshot);
+      return;
+    }
     mapMetrics.poi += 1;
     void searchNearbyCommunities(namespace, [lng, lat], 300, 10, nearbySearcherRef).then((hits) => {
       if (token !== resolveToken) return;
-      const snapshot: ResolveSnapshot = { regeocode, hits, center: [lng, lat] };
+      const mergedHits = hits.length > 0 ? hits : regeoHits;
+      const snapshot: ResolveSnapshot = { regeocode, hits: mergedHits, center: [lng, lat] };
       resolveCache.set({ lng, lat }, snapshot);
       applyResolve(snapshot);
     });
@@ -501,6 +676,28 @@ async function locateMe(): Promise<void> {
   const controller = new AbortController();
   locateController = controller;
   setMessage("正在定位…");
+  // 快路径预览（maximumAge <= 15s，严格按 accuracy 分级门控）：有近期缓存定位时先移蓝点，后台继续精修
+  let previewApplied = false;
+  if (typeof navigator !== "undefined" && navigator.geolocation?.getCurrentPosition) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (controller.signal.aborted || token !== mapToken || map !== current || previewApplied) return;
+        const acc = Math.round(pos.coords.accuracy);
+        if (!Number.isFinite(acc) || acc <= 0 || acc > MAX_SPATIAL_ACCURACY_M) return;
+        previewApplied = true;
+        void toAmapPosition(namespace, { lng: pos.coords.longitude, lat: pos.coords.latitude, accuracy: acc }).then((pt) => {
+          if (controller.signal.aborted || token !== mapToken || map !== current) return;
+          markProgrammaticMove(450);
+          current.setCenter(pt);
+          current.setZoom(17);
+          scheduleRealtimeHistory(pt);
+          setMessage(`已读取近 15 秒内位置（误差约 ${acc} 米，可能不是当前位置），正在精修…`);
+        });
+      },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 15_000, timeout: 1_200 },
+    );
+  }
   try {
     // 室内/桌面信号弱时追加一次粗定位兜底（默认关闭的 two-phase 策略）。
     const { samples, errorCode, quality } = await collectPosition(
@@ -563,13 +760,27 @@ async function locateMe(): Promise<void> {
       }
     }
     lastLocateAccuracy = merged.accuracy;
-    const prevCenter = current.getCenter();
-    const movedEnough = !prevCenter
-      || distanceMeters(prevCenter.lng, prevCenter.lat, position[0], position[1]) >= 2;
+    suppressHistoryForCoarse = merged.accuracy > MAX_SPATIAL_ACCURACY_M;
+    markProgrammaticMove(600);
     current.setCenter(position);
     current.setZoom(17);
     current.resize();
-    if (!movedEnough && !pickedCenter) {
+    if (suppressHistoryForCoarse) {
+      lastResolvedCenter = position;
+      picked = null;
+      pickedCenter = null;
+      manualFallbackCenter = position;
+      renderPlace();
+      renderHistory(position);
+    } else if (quality === "poor") {
+      // >100m 不自动回填名称，但 ≤300m 仍展示本地 500m 历史记录并引导手动选点
+      lastResolvedCenter = position;
+      picked = null;
+      pickedCenter = null;
+      manualFallbackCenter = position;
+      renderPlace();
+      renderHistory(position);
+    } else {
       resolveAt(position[0], position[1]);
     }
     setPhase("ready");
@@ -606,12 +817,69 @@ function pinSearchPoint(position: [number, number]): void {
   pinnedMarker = pin;
 }
 
+function applyLocalSearchHit(hit: LocalSearchHit, totalCount: number): void {
+  const current = map;
+  if (!current) return;
+  suppressHistoryForCoarse = false;
+  markProgrammaticMove(600);
+  current.setCenter([hit.lng, hit.lat]);
+  current.setZoom(17);
+  pinSearchPoint([hit.lng, hit.lat]);
+
+  lastResolvedCenter = [hit.lng, hit.lat];
+  picked = {
+    city: hit.city || activeCity.name,
+    district: hit.district || "",
+    address: hit.address || "",
+    communityName: hit.name,
+    distance: 0,
+    precision: "area",
+  };
+  pickedCenter = [hit.lng, hit.lat];
+  namingSourceLabel = "本地资料库";
+  displayOverrideTitle = "";
+  manualFallbackCenter = null;
+  renderPlace();
+  renderHistory([hit.lng, hit.lat]);
+  setPhase("ready");
+  setMessage(
+    totalCount > 1
+      ? `本地资料库命中 ${totalCount} 个结果，请核对下方名称与区域`
+      : "已从本地资料库定位到该小区，确认无误后点下方按钮",
+  );
+}
+
 function runSearch(keyword: string): void {
   const search = searcherRef;
   const current = map;
-  if (!search || !current) return;
+  if (!current) return;
   const query = keyword.trim();
   if (!query) return;
+
+  // 优先走本地模糊索引 + 本地锚点：库内小区 0 网络秒飞点，库外才回退高德 PlaceSearch
+  const localApi = (window as unknown as {
+    HomeSafeLocalSearch?: { searchWithCoords?(q: string, city: string): LocalSearchHit[] };
+  }).HomeSafeLocalSearch;
+  const localHits = localApi?.searchWithCoords ? localApi.searchWithCoords(query, activeCity.name) : [];
+  if (localHits.length > 0) {
+    mapMetrics.localSearch += 1;
+    lastLocateAccuracy = null;
+    searchCandidateCount = localHits.length;
+    candidateList = localHits.length > 1
+      ? localHits.slice(0, 5).map((h) => ({
+          name: h.name,
+          adname: h.district,
+          address: h.address,
+          cityname: h.city,
+          location: { lng: h.lng, lat: h.lat },
+        }))
+      : [];
+    renderCandidates();
+    applyLocalSearchHit(localHits[0], localHits.length);
+    return;
+  }
+
+  if (!search) return;
   // 防连点：连按搜索会并发多个 search，回调乱序还会把地图拽来拽去。
   if (searchInFlight) return;
   const token = mapToken;
@@ -669,8 +937,8 @@ function onMoved(): void {
 }
 
 function syncCityServices(namespace: AmapNamespace, city: CityConfig): void {
-  // 城市约束：不给 city/citylimit，同名小区会先命中外地的点。
-  geocoderRef = new namespace.Geocoder({ extensions: "all", radius: 200, city: city.name });
+  // 城市约束：不给 city/citylimit，同名小区会先命中外地的点。radius=300 与周边住宅检索半径对齐。
+  geocoderRef = new namespace.Geocoder({ extensions: "all", radius: 300, city: city.name });
   searcherRef = new namespace.PlaceSearch({
     type: "住宅区",
     pageSize: 10,
@@ -743,8 +1011,16 @@ async function ensureMap(): Promise<AmapMap | null> {
       searchCandidateCount = 0;
       candidateList = [];
       renderCandidates();
+      // 立即作废旧 picked / pickedCenter 并禁用确认按钮，严防拖动未识别完时提交旧点
+      enterMovingState();
       setPhase("ready");
-      setMessage("松开手后才识别小区");
+      setMessage("松开手后识别小区名；下方周边 500 米记录实时更新");
+    });
+    instance.on("mapmove", () => {
+      const c = instance.getCenter();
+      if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat)) {
+        scheduleRealtimeHistory([c.lng, c.lat]);
+      }
     });
     instance.on("moveend", onMoved);
     setPhase("ready");
@@ -898,19 +1174,47 @@ function ensureDialog(): HTMLDialogElement {
       resolveAt(poi.location.lng, poi.location.lat);
     }
     if (action === "use") {
-      if (!picked || !hasUsablePlace(picked) || !pickedCenter) return;
-      const place: PickedLocation = {
-        name: picked.communityName || picked.address,
-        address: picked.address,
-        city: picked.city,
-        district: picked.district,
-        // 用识别成功时的坐标，不用实时中心：拖动后立刻点击也不会名称与坐标错配。
-        lng: pickedCenter[0],
-        lat: pickedCenter[1],
-      };
-      const handler = onPickHandler;
-      element.close();
-      handler?.(place);
+      if (picked && hasUsablePlace(picked) && pickedCenter) {
+        const place: PickedLocation = {
+          name: picked.communityName || picked.address,
+          address: picked.address,
+          city: picked.city,
+          district: picked.district,
+          // 用识别成功时的坐标，不用实时中心：拖动后立刻点击也不会名称与坐标错配。
+          lng: pickedCenter[0],
+          lat: pickedCenter[1],
+        };
+        const handler = onPickHandler;
+        element.close();
+        handler?.(place);
+        return;
+      }
+      if (manualFallbackCenter) {
+        const manualInput = document.getElementById("mp-manual") as HTMLInputElement | null;
+        const manualName = manualInput?.value.trim() ?? "";
+        if (!manualName) {
+          setMessage("请先在下方输入框填写此处小区或位置名称", "error");
+          manualInput?.focus();
+          return;
+        }
+        const place: PickedLocation = {
+          name: manualName,
+          address: "",
+          city: activeCity.name,
+          district: "",
+          lng: manualFallbackCenter[0],
+          lat: manualFallbackCenter[1],
+        };
+        const handler = onPickHandler;
+        element.close();
+        handler?.(place);
+      }
+    }
+  });
+  element.addEventListener("input", (event) => {
+    if ((event.target as HTMLElement)?.id === "mp-manual" && manualFallbackCenter) {
+      const val = (event.target as HTMLInputElement).value.trim();
+      setUseButton(true, val ? "使用这个位置" : "输入名称后使用这个位置");
     }
   });
   element.querySelector('[data-mp="form"]')?.addEventListener("submit", (event) => {
@@ -933,6 +1237,7 @@ function ensureDialog(): HTMLDialogElement {
 }
 
 export function openLocationPicker(options: OpenLocationPickerOptions): void {
+  void primeSpatial();
   const element = ensureDialog();
   onPickHandler = options.onPick;
   let cityChanged = false;
@@ -967,11 +1272,11 @@ export function openLocationPicker(options: OpenLocationPickerOptions): void {
  * 返回坐标、精度和附近小区候选，由界面决定怎么填名字。
  */
 export async function locateCurrent(options: LocateOptions = {}): Promise<LocatedPlace> {
-  const namespace = await loadAmap();
-  const { samples, errorCode, quality } = await collectPosition(
-    { maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true },
-    options.signal,
-  );
+  // SDK 加载与浏览器定位并发执行，消除首开串行等待
+  const [namespace, { samples, errorCode, quality }] = await Promise.all([
+    loadAmap(),
+    collectPosition({ maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true }, options.signal),
+  ]);
   if (options.signal?.aborted) {
     throw new DOMException("已取消", "AbortError");
   }
@@ -986,7 +1291,8 @@ export async function locateCurrent(options: LocateOptions = {}): Promise<Locate
   if (options.signal?.aborted) {
     throw new DOMException("已取消", "AbortError");
   }
-  const geocoder = new namespace.Geocoder({ extensions: "all", radius: 200, city: activeCity.name });
+  mapMetrics.geocode += 1;
+  const geocoder = new namespace.Geocoder({ extensions: "all", radius: 300, city: activeCity.name });
   const regeocode = await new Promise<RegeocodeResult | null>((resolve) => {
     const timer = window.setTimeout(() => resolve(null), 5_000);
     geocoder.getAddress(center, (status, result) => {
@@ -1012,7 +1318,15 @@ export async function locateCurrent(options: LocateOptions = {}): Promise<Locate
     };
   }
 
-  const candidates = await searchNearbyCommunities(namespace, center, 2_000, 5);
+  const regeoHits = hitsFromRegeocode(regeocode, center);
+  let candidates: NearbyCommunityHit[];
+  if (!needsFallbackPlaceSearch(regeocode, regeoHits) && regeoHits.length >= 2) {
+    mapMetrics.poiSkipped += 1;
+    candidates = regeoHits.slice(0, 5);
+  } else {
+    mapMetrics.poi += 1;
+    candidates = await searchNearbyCommunities(namespace, center, 2_000, 5);
+  }
   const pois: ResidentialPoi[] = candidates.map((item) => ({
     name: item.name,
     distance: item.distance ?? Number.POSITIVE_INFINITY,
@@ -1111,7 +1425,7 @@ export async function openLocationViewer(options: LocationViewerOptions): Promis
 export async function openLocationViewerByName(name: string, address?: string, city?: string): Promise<boolean> {
   const namespace = await loadAmap();
   const targetCity = city?.trim() || activeCity.name;
-  const geocoder = new namespace.Geocoder({ extensions: "all", radius: 200, city: targetCity });
+  const geocoder = new namespace.Geocoder({ extensions: "all", radius: 300, city: targetCity });
   const district = address?.trim().split(/\s+/u)[0] || "";
   const query = district && !name.includes(district) ? `${district}${name}` : name;
 

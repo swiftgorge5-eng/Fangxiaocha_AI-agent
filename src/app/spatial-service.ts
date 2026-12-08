@@ -39,17 +39,33 @@ export interface SpatialService {
 
 export function installSpatialService(): SpatialService {
   let state: SpatialStatus = "loading";
-  const first = primeSpatial().then((index) => {
-    state = index ? "ready" : "unavailable";
-    return index;
-  });
+  let started: Promise<unknown> | null = null;
+
+  function ensurePrimed(): Promise<unknown> {
+    if (!started) {
+      started = primeSpatial().then((index) => {
+        state = index ? "ready" : "unavailable";
+        return index;
+      });
+    }
+    return started;
+  }
 
   const service: SpatialService = {
     label: "本地历史资料库",
-    status: () => state,
-    ready: async () => Boolean(await first),
-    nearby: (query) => findNearbySync(query),
-    locateRecord: (recordId) => getAnchorSync(recordId),
+    status: () => {
+      void ensurePrimed();
+      return state;
+    },
+    ready: async () => Boolean(await ensurePrimed()),
+    nearby: (query) => {
+      void ensurePrimed();
+      return findNearbySync(query);
+    },
+    locateRecord: (recordId) => {
+      void ensurePrimed();
+      return getAnchorSync(recordId);
+    },
     format: (meters) => formatDistance(meters),
     onChange: (listener) => onSpatialReady(listener),
   };

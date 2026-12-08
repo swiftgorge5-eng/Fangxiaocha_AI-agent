@@ -439,6 +439,19 @@
 .mp-address:empty {
   display: none;
 }
+.mp-manual-wrap {
+  margin-top: 10px;
+}
+.mp-manual-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border, #dce6ee);
+  border-radius: 10px;
+  background: var(--color-input, #f4f8fb);
+  color: var(--color-text, #172a3a);
+  font-size: 0.875rem;
+}
 .mp-use {
   width: 100%;
   margin-top: 12px;

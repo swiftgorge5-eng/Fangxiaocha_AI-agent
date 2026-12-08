@@ -14,7 +14,7 @@ export interface AmapLngLat {
 }
 
 export interface AmapMap {
-  on(event: "movestart" | "moveend" | "zoomstart" | "complete" | "click", handler: () => void): void;
+  on(event: "movestart" | "mapmove" | "moveend" | "zoomstart" | "complete" | "click", handler: () => void): void;
   off(event: string, handler?: () => void): void;
   setCenter(position: [number, number]): void;
   setZoom(zoom: number): void;
@@ -47,6 +47,7 @@ export interface RegeocodePoi {
   name?: string;
   distance?: string | number;
   type?: string;
+  location?: AmapLngLat;
 }
 
 export interface RegeocodeResult {

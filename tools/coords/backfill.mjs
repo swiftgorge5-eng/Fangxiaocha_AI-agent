@@ -89,17 +89,27 @@ async function resolveRecord(client, record) {
   let lastStrategy = "";
 
   const seenMembers = new Set();
+  const startCalls = client.stats().calls;
+  const maxCalls = Number.isFinite(record.maxCalls) && record.maxCalls > 0 ? record.maxCalls : 6;
 
   for (const candidate of queryCandidates(meta)) {
     // 联合项目每个成员最多取一个锚点，避免同一成员反复命中浪费额度。
     if (candidate.kind === "member" && seenMembers.has(candidate.label)) continue;
+    // 若已有 matched 锚点且本条记录请求预算已用尽，不再无限追试后续低优先级候选。
+    if (anchors.length > 0 && candidate.kind !== "member" && client.stats().calls - startCalls >= maxCalls) {
+      break;
+    }
     try {
       const points = await locate(client, candidate.request);
-      for (const point of points.slice(0, 3)) {
-        if (!insideShanghai(point)) {
-          tried.push({ strategy: candidate.strategy, label: candidate.label, lng: round6(point.lng), lat: round6(point.lat), confidence: "rejected", reason: "坐标在上海范围外" });
-          continue;
-        }
+      // 每条候选只取上海范围内排名第 1 的点做逆地理校验（省去后 2 个点的重复逆地理消耗）；
+      // verified 立即短路返回，matched 则在预算内继续尝试下一条候选争取升级为 verified。
+      const firstInside = points.find(insideShanghai);
+      if (!firstInside && points.length > 0) {
+        const out = points[0];
+        tried.push({ strategy: candidate.strategy, label: candidate.label, lng: round6(out.lng), lat: round6(out.lat), confidence: "rejected", reason: "坐标在上海范围外" });
+        continue;
+      }
+      for (const point of firstInside ? [firstInside] : []) {
         const verdict = await validate(client, meta, candidate, point);
         tried.push({
           strategy: candidate.strategy,
@@ -126,7 +136,7 @@ async function resolveRecord(client, record) {
           seenMembers.add(candidate.label);
           break;
         }
-        // 本体策略命中原名/别名就算完成，不再继续花额度试后面的策略。
+        // 本体策略命中 verified 就算完成，立即短路不再花额度试后面的策略。
         if (verdict.confidence === "verified") {
           return { status: "resolved", anchors, tried, strategy: candidate.strategy };
         }
@@ -149,6 +159,14 @@ async function resolveRecord(client, record) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  const records = loadRecords();
+  if (args["dry-run"]) {
+    let totalCandidates = 0;
+    for (const record of records) totalCandidates += queryCandidates(record.metadata).length;
+    console.log(`dry-run 预估：记录 ${records.length} 条，候选策略 ${totalCandidates} 个`);
+    console.log(`预计高德 Web 服务请求：约 ${Math.round(records.length * 2.2)} ~ ${Math.round(records.length * 3.4)} 次（Top-1 校验 + verified 短路）`);
+    return;
+  }
   const key = (process.env.AMAP_WEB_KEY ?? "").trim();
   if (!key) {
     console.error("缺少 AMAP_WEB_KEY（必须是「Web服务」类型的 Key，不要用 VITE_ 前缀）。");
@@ -163,7 +181,6 @@ async function main() {
 
   const only = args.only ? new Set(String(args.only).split(",").map((value) => value.trim()).filter(Boolean)) : null;
   const limit = args.limit ? Number(args.limit) : Number.POSITIVE_INFINITY;
-  const records = loadRecords();
 
   let processed = 0;
   let resolved = 0;

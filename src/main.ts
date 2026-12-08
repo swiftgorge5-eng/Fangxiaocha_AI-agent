@@ -21,7 +21,7 @@ installPhotoService();
 installCommunityService();
 installLocationPicker();
 installFuzzySearchService();
-// 空间索引启动即预热：报告页渲染时是同步读取，等用户点开时通常已经就绪。
+// 空间索引注册服务门面，实际坐标产物在首次进入带位置报告或打开地图时按需懒加载（首屏 0 额外请求）。
 installSpatialService();
 
 // 先装好服务，再执行界面脚本：app.js 只在启动时读取一次 window.HomeSafePhotoService。
