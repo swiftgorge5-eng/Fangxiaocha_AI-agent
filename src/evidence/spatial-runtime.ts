@@ -18,7 +18,10 @@ import {
   type SpatialQuery,
 } from "./spatial.ts";
 
+export type SpatialRuntimeStatus = "idle" | "loading" | "ready" | "unavailable";
+
 let snapshot: SpatialIndex | null = null;
+let status: SpatialRuntimeStatus = "idle";
 let attempt: Promise<SpatialIndex | null> | null = null;
 const listeners = new Set<() => void>();
 
@@ -35,13 +38,20 @@ function notify(): void {
 /** 触发一次加载（幂等）。返回的 Promise 不会 reject。 */
 export function primeSpatial(): Promise<SpatialIndex | null> {
   if (!attempt) {
+    status = "loading";
     attempt = loadCoords().then((index) => {
       snapshot = index;
+      status = index ? "ready" : "unavailable";
       notify();
       return index;
     });
   }
   return attempt;
+}
+
+/** 同步读取当前加载状态：区分 loading 与 unavailable，避免失败时永久显示「正在匹配…」。 */
+export function spatialStatus(): SpatialRuntimeStatus {
+  return status;
 }
 
 /** 同步读取当前索引；未加载完成时为 null。 */
@@ -70,6 +80,7 @@ export function onSpatialReady(listener: () => void): () => void {
 /** 只给测试用：清空索引与加载状态。 */
 export function resetSpatialForTest(): void {
   snapshot = null;
+  status = "idle";
   attempt = null;
   listeners.clear();
   resetCoordsCache();

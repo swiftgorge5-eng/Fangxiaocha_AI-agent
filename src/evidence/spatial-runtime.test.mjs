@@ -10,6 +10,7 @@ import {
   primeSpatial,
   resetSpatialForTest,
   spatialSnapshot,
+  spatialStatus,
 } from "./spatial-runtime.ts";
 
 const ARTIFACT = {
@@ -54,9 +55,13 @@ test("加载成功：快照可用、同步召回拿到记录、订阅者只回�
     // 未就绪时同步读是空数组，而不是抛错
     assert.deepEqual(findNearbySync(QUERY), []);
     assert.equal(spatialSnapshot(), null);
+    assert.equal(spatialStatus(), "idle");
 
-    const index = await primeSpatial();
+    const pending = primeSpatial();
+    assert.equal(spatialStatus(), "loading");
+    const index = await pending;
     assert.ok(index);
+    assert.equal(spatialStatus(), "ready");
     assert.equal(notified, 1);
 
     const matches = findNearbySync(QUERY);
@@ -89,7 +94,11 @@ test("产物 404 时降级为 null，召回返回空数组，不抛错", async (
   const stub = stubFetch(() => new Response("missing", { status: 404 }));
   try {
     resetSpatialForTest();
-    assert.equal(await primeSpatial(), null);
+    assert.equal(spatialStatus(), "idle");
+    const pending = primeSpatial();
+    assert.equal(spatialStatus(), "loading");
+    assert.equal(await pending, null);
+    assert.equal(spatialStatus(), "unavailable");
     assert.equal(spatialSnapshot(), null);
     assert.deepEqual(findNearbySync(QUERY), []);
   } finally {

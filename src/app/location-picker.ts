@@ -34,7 +34,7 @@ import { hasUsablePlace, resolvePlace, type PickedPlace, type ResidentialPoi } f
 import { searchNearbyCommunities, type NearbyCommunityHit } from "./amap-nearby.ts";
 import { toAmapPosition } from "./community-service.ts";
 import { formatDistance, type SpatialMatch } from "../evidence/spatial.ts";
-import { findNearbySync, onSpatialReady, spatialSnapshot } from "../evidence/spatial-runtime.ts";
+import { findNearbySync, onSpatialReady, spatialSnapshot, spatialStatus } from "../evidence/spatial-runtime.ts";
 
 /** 松手后等这么久再识别，避免惯性滑动的中间帧被当成目标点。 */
 const SETTLE_MS = 700;
@@ -114,10 +114,13 @@ let viewerToken = 0;
 /** 搜索是否有在途请求（防连点重复消耗配额） */
 let searchInFlight = false;
 let searchTimer = 0;
+let searchToken = 0;
 let locateController: AbortController | null = null;
 let picked: PickedPlace | null = null;
 /** 上次识别成功时对应的中心点：点「使用这个位置」必须用它，不能用实时中心 */
 let pickedCenter: [number, number] | null = null;
+/** 最近一次解析的准星中心（即使落在空地未识别到小区，索引就绪后也要补刷周边 500 米历史） */
+let lastResolvedCenter: [number, number] | null = null;
 /**
  * 程序化移动（setCenter / setZoom / setZoomAndCenter）的保护窗口到什么时候为止。
  * 用时间窗口而不是布尔开关：AMap 一次 setCenter 可能连发多组 movestart/moveend，
@@ -256,7 +259,12 @@ function renderHistory(center: [number, number] | null): void {
     box.innerHTML = "";
     return;
   }
-  if (spatialSnapshot() === null) {
+  const runtimeState = spatialStatus();
+  if (runtimeState === "unavailable") {
+    box.innerHTML = "";
+    return;
+  }
+  if (runtimeState !== "ready" || spatialSnapshot() === null) {
     box.innerHTML = '<p class="mp-history-note">正在匹配周边历史记录…</p>';
     return;
   }
@@ -282,7 +290,8 @@ function renderHistory(center: [number, number] | null): void {
 
 // 索引是异步加载的：就绪后补渲染一次，避免"正在匹配…"一直停在那里。
 onSpatialReady(() => {
-  if (pickedCenter) renderHistory(pickedCenter);
+  const center = pickedCenter ?? lastResolvedCenter;
+  if (center) renderHistory(center);
 });
 
 /**
@@ -345,6 +354,7 @@ function resetSession(): void {
   window.clearTimeout(searchTimer);
   searchTimer = 0;
   searchInFlight = false;
+  searchToken += 1;
   // 作废任何在途的地图初始化
   mapToken += 1;
   locateController?.abort();
@@ -352,6 +362,7 @@ function resetSession(): void {
   resolveToken += 1;
   programmaticUntil = 0;
   pickedCenter = null;
+  lastResolvedCenter = null;
   lastLocateAccuracy = null;
   searchCandidateCount = 0;
   candidateList = [];
@@ -392,6 +403,7 @@ function applyResolve(snapshot: ResolveSnapshot): void {
   picked = place && hasUsablePlace(place) ? place : null;
   // 名字与坐标必须同源：记住这次识别的中心点，而不是点击那一刻的实时中心。
   pickedCenter = picked ? snapshot.center : null;
+  lastResolvedCenter = snapshot.center;
   renderPlace();
   // 即使当前准星落在道路/空地（未识别出小区名称），只要坐标已知，仍应展示周边 500 米历史记录。
   if (!pickedCenter) renderHistory(snapshot.center);
@@ -414,11 +426,11 @@ function resolveAt(lng: number, lat: number): void {
   window.clearTimeout(throttleTimer);
   throttleTimer = 0;
 
-  // 网格缓存：绕同一栋楼反复拖动时不再消耗高德配额。
+  // 网格缓存：绕同一栋楼反复拖动时不再消耗高德配额，但坐标必须用本次准星 [lng, lat]。
   const cached = resolveCache.get({ lng, lat });
   if (cached) {
     mapMetrics.cacheHit += 1;
-    applyResolve(cached);
+    applyResolve({ ...cached, center: [lng, lat] });
     return;
   }
   mapMetrics.cacheMiss += 1;
@@ -484,6 +496,7 @@ async function locateMe(): Promise<void> {
   const namespace = namespaceRef;
   const current = map;
   if (!namespace || !current) return;
+  const token = mapToken;
   locateController?.abort();
   const controller = new AbortController();
   locateController = controller;
@@ -494,6 +507,7 @@ async function locateMe(): Promise<void> {
       { maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true },
       controller.signal,
     );
+    if (controller.signal.aborted || token !== mapToken || map !== current) return;
     if (samples.length === 0) {
       setPhase("ready");
       const insecure = typeof window !== "undefined" && window.isSecureContext === false;
@@ -514,6 +528,7 @@ async function locateMe(): Promise<void> {
       return;
     }
     const position = await toAmapPosition(namespace, merged);
+    if (controller.signal.aborted || token !== mapToken || map !== current) return;
     if (myMarker) {
       myMarker.setPosition?.(position);
     } else {
@@ -564,6 +579,7 @@ async function locateMe(): Promise<void> {
         : `已定位到你的位置（误差约 ${merged.accuracy} 米）。蓝点是你本人，拖动地图不会移动它。`,
     );
   } catch (error) {
+    if (controller.signal.aborted || token !== mapToken || map !== current) return;
     setPhase("ready");
     setMessage(error instanceof Error ? error.message : "定位失败，请直接搜索小区名。", "error");
   } finally {
@@ -598,14 +614,19 @@ function runSearch(keyword: string): void {
   if (!query) return;
   // 防连点：连按搜索会并发多个 search，回调乱序还会把地图拽来拽去。
   if (searchInFlight) return;
+  const token = mapToken;
+  const reqToken = ++searchToken;
   searchInFlight = true;
   window.clearTimeout(searchTimer);
   // 兜底解锁：回调万一不来（断网/插件异常），也不能让按钮永久失效。
-  searchTimer = window.setTimeout(() => { searchInFlight = false; }, 8_000);
+  searchTimer = window.setTimeout(() => {
+    if (reqToken === searchToken) searchInFlight = false;
+  }, 8_000);
   setPhase("resolving");
   setMessage(`正在${activeCity.name}搜索「${query}」…`);
   lastLocateAccuracy = null;
   search.search(query, (status, result) => {
+    if (token !== mapToken || reqToken !== searchToken || map !== current) return;
     searchInFlight = false;
     window.clearTimeout(searchTimer);
     const pois = (status === "complete" ? (result.poiList?.pois ?? []) : []).filter((item) => item.location);
@@ -736,12 +757,16 @@ async function ensureMap(): Promise<AmapMap | null> {
 }
 
 /** 每次打开弹层时调用：复用地图、矫正尺寸，再按需要定位或识别。 */
-async function initMap(options: Pick<OpenLocationPickerOptions, "initial" | "center">): Promise<void> {
+async function initMap(
+  options: Pick<OpenLocationPickerOptions, "initial" | "center"> & { cityChanged?: boolean },
+): Promise<void> {
   const instance = await ensureMap();
   if (!instance) return;
+  const token = mapToken;
 
   // 弹层刚显示，等一帧让布局稳定再 resize —— 否则会按 0 尺寸算，地图只显示一角。
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  if (token !== mapToken || map !== instance) return;
   instance.resize();
 
   const citySelect = document.querySelector<HTMLSelectElement>('[data-mp="city"]');
@@ -758,10 +783,9 @@ async function initMap(options: Pick<OpenLocationPickerOptions, "initial" | "cen
   if (options.initial?.trim()) {
     const geocoder = geocoderRef;
     if (!geocoder) return;
-    const token = mapToken;
     geocoder.getLocation(options.initial.trim(), (status, result) => {
       // 迟到结果直接丢弃：弹层可能已经关了，或者已经重新打开过。
-      if (token !== mapToken) return;
+      if (token !== mapToken || map !== instance) return;
       const location = status === "complete" ? result.geocodes?.[0]?.location : undefined;
       if (location) {
         markProgrammaticMove(600);
@@ -776,6 +800,22 @@ async function initMap(options: Pick<OpenLocationPickerOptions, "initial" | "cen
     return;
   }
 
+  if (options.cityChanged) {
+    if (pinnedMarker) {
+      try {
+        instance.remove(pinnedMarker);
+      } catch {
+        /* ignore */
+      }
+      pinnedMarker = null;
+    }
+    markProgrammaticMove(700);
+    instance.setCenter(activeCity.center);
+    instance.setZoom(activeCity.zoom);
+    resolveAt(activeCity.center[0], activeCity.center[1]);
+    return;
+  }
+
   // 复用实例时以「上次停在哪儿」为起点，而不是每次把人拽回城市中心。
   const center = instance.getCenter();
   resolveAt(center.lng, center.lat);
@@ -787,9 +827,15 @@ async function initMap(options: Pick<OpenLocationPickerOptions, "initial" | "cen
 function switchCity(city: CityConfig): void {
   if (city.name === activeCity.name) return;
   activeCity = city;
+  searchToken += 1;
+  searchInFlight = false;
+  window.clearTimeout(searchTimer);
+  searchTimer = 0;
+  resolveToken += 1;
   resolveCache.clear();
   picked = null;
   pickedCenter = null;
+  lastResolvedCenter = null;
   searchCandidateCount = 0;
   candidateList = [];
   renderCandidates();
@@ -889,16 +935,19 @@ function ensureDialog(): HTMLDialogElement {
 export function openLocationPicker(options: OpenLocationPickerOptions): void {
   const element = ensureDialog();
   onPickHandler = options.onPick;
+  let cityChanged = false;
   if (options.city?.trim()) {
     const requested = cityByName(options.city);
     if (requested.name !== activeCity.name) {
       activeCity = requested;
+      cityChanged = true;
       resolveCache.clear();
       if (namespaceRef) syncCityServices(namespaceRef, requested);
     }
   }
   picked = null;
   pickedCenter = null;
+  lastResolvedCenter = null;
   searchCandidateCount = 0;
   renderPlace();
   const nameEl = document.getElementById("mp-name");
@@ -910,7 +959,7 @@ export function openLocationPicker(options: OpenLocationPickerOptions): void {
   if (citySelect) citySelect.value = activeCity.name;
   // 只重置会话状态，地图实例复用（首帧几乎是瞬时的）。
   resetSession();
-  void initMap({ initial: options.initial, center: options.center });
+  void initMap({ initial: options.initial, center: options.center, cityChanged });
 }
 
 /**

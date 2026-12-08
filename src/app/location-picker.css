@@ -705,6 +705,13 @@
   padding: 6px 14px;
   background: var(--color-input, #f4f8fb);
 }
+.loc-dd-more {
+  margin: 0;
+  padding: 8px 14px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary, #8b9aa8);
+}
 .loc-dd-clear {
   border: 0;
   background: transparent;
