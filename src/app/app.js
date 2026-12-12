@@ -5,6 +5,7 @@ import { verificationObservations } from "./verification.ts";
 import { runSampleRoom } from './sample-room.ts';
 import { REPORT_RULES } from '../core/report-rules.ts';
 import { toSafeError } from '../core/errors.ts';
+import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
 // Replace this adapter with the team's photo service. Inputs remain local until run() is called.
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
@@ -598,9 +599,15 @@ function searchDropdownMarkup(){
  if(!matched.length){
   dropdownPool=[];dropdownRendered=0;
   const matchedAll=district?groupMatches(q,state.city,''):[];
-  const fallbackBtn=district&&matchedAll.length
-   ?`<button type="button" class="loc-dd-all" data-action="search-all-districts">在全上海找到 ${matchedAll.length} 个结果，点此不限区域查看</button>`:'';
-  return `<div class="loc-dd-empty"><p>未找到相关小区，请尝试修改小区名称或补充所在城市。</p>${fallbackBtn}</div>`;
+  const diag=diagnoseSearchEmpty(q,district,matchedAll.length);
+  const primaryBtn=diag.kind==='district_filtered'
+   ?`<button type="button" class="loc-dd-all" data-action="search-all-districts">在其他行政区找到 ${matchedAll.length} 个结果，点此不限区域查看</button>`
+   :(diag.kind==='core_term_suggestion'&&diag.suggestedQuery
+    ?`<button type="button" class="loc-dd-all" data-dd-query="${escapeHtml(diag.suggestedQuery)}">改搜「${escapeHtml(diag.suggestedQuery)}」（找到 ${diag.suggestedCount} 个已收录小区）</button>`
+    :(diag.kind==='other_city_in_query'
+     ?'<button type="button" class="loc-dd-all" data-tab="photo">上传房源照片核查室内隐患</button>'
+     :'<button type="button" class="loc-dd-all" data-action="location-status">地图选点查看周边 500 米关联记录</button>'));
+  return `<div class="loc-dd-empty"><strong>${escapeHtml(diag.title)}</strong><p>${escapeHtml(diag.explanation)}</p><p class="loc-dd-scope">${escapeHtml(diag.scopeNotice)}</p>${primaryBtn}</div>`;
  }
  dropdownPool=matched;
  dropdownMode='match';
@@ -634,6 +641,33 @@ function scheduleSearchDropdown(){
   updateSearchDropdown();
  });
 }
+function diagnoseSearchEmpty(query,district,allDistrictCount){
+ const diagnose=window.HomeSafeFuzzySearch?.diagnoseEmpty||diagnoseEmptySearch;
+ return diagnose({
+  query,
+  city:state.city,
+  totalRecords:corpus.length,
+  district,
+  allDistrictCount,
+  countCoreMatches:core=>groupMatches(core,state.city,'').length
+ });
+}
+
+function renderEmptySearchCard(query,district,allDistrictCount){
+ const diag=diagnoseSearchEmpty(query,district,allDistrictCount);
+ const actions=[];
+ if(diag.kind==='district_filtered'){
+  actions.push(`<button type="button" class="btn secondary" data-search-district="">切换为全部区查看（${allDistrictCount}）</button>`);
+ }else if(diag.kind==='core_term_suggestion'&&diag.suggestedQuery){
+  actions.push(`<button type="button" class="btn secondary" data-example="${escapeHtml(diag.suggestedQuery)}">改搜「${escapeHtml(diag.suggestedQuery)}」（${diag.suggestedCount} 个结果）</button>`);
+ }
+ if(diag.kind!=='other_city_in_query'){
+  actions.push('<button type="button" class="btn secondary" data-action="location-status">定位找小区 · 查周边 500 米</button>');
+ }
+ actions.push('<button type="button" class="btn text" data-tab="photo">上传照片核查室内隐患</button>');
+ return `<div class="empty loc-empty-card"><h3>${escapeHtml(diag.title)}</h3><p>${escapeHtml(diag.explanation)}</p><p class="loc-empty-scope">${escapeHtml(diag.scopeNotice)}</p><div class="loc-empty-actions">${actions.join('')}</div></div>`;
+}
+
 function searchResults(){
  if(state.searching){
   return '<div class="progress" role="status"><div class="row"><span class="spinner"></span>正在匹配小区名称…</div></div>';
@@ -642,7 +676,10 @@ function searchResults(){
   const pool=state.searchDistrict?corpusGroups.filter(g=>districtLabel(g)===state.searchDistrict).slice(0,6):null;
   const chips=pool?pool.map(g=>g.name):['中远两湾城','浦江颐城尚院','荻泾花园'];
   const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'从已收录的小区开始';
-  return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>`;
+  const cityBase=(state.city||'').trim().replace(/市$/u,'');
+  const scopeCity=escapeHtml(cityBase?`${cityBase}市`:'当前城市');
+  const scopeHint=hasShanghaiLibrary(state.city)?`<p class="loc-scope-hint">收录范围：目前仅覆盖${scopeCity} ${corpus.length} 条具名公开报道与政务记录（支持拼音、同音字、别名及周边 500 米关联检索）。</p>`:'';
+  return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>${scopeHint}`;
  }
  const spatialBlock=searchSpatialSection();
  const filtered=state.searchDistrict?state.results.filter(group=>districtLabel(group)===state.searchDistrict):state.results;
@@ -657,9 +694,7 @@ function searchResults(){
   ?'<div class="empty"><h3>名称未直接匹配到历史记录</h3><p>若小区曾改名或分期命名不同，可查看下方「周边 500 米内关联小区」。</p></div>'
   :(!hasShanghaiLibrary(state.city)
    ?`<div class="empty"><h3>${cityTag}暂无历史资料库</h3><p>目前仅收录上海历史记录，可切换回上海查询小区。</p><button type="button" class="btn secondary" data-action="switch-shanghai-search">切换回上海查询</button></div>`
-   :(state.searchDistrict&&state.results.length
-    ?`<div class="empty"><h3>${escapeHtml(state.searchDistrict)}未找到相关小区</h3><p>在全上海共有 ${state.results.length} 个匹配结果。</p><button type="button" class="btn secondary" data-search-district="">切换为全部区查看</button></div>`
-    :'<div class="empty"><h3>未找到相关小区</h3><p>未找到相关小区，请尝试修改小区名称或补充所在城市。</p></div>'));
+   :renderEmptySearchCard(state.query,state.searchDistrict,state.results.length));
  const more=!state.resultsExpanded&&filtered.length>cards.length
   ?`<button type="button" class="btn secondary" data-action="search-show-all">显示全部 ${filtered.length} 个结果</button>`
   :'';

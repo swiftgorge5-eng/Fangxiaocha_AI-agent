@@ -734,13 +734,43 @@
   font-weight: 600;
 }
 .loc-dd-empty {
-  padding: 14px;
-  text-align: center;
+  padding: 14px 16px;
+  text-align: left;
+}
+.loc-dd-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.875rem;
+  color: var(--color-text, #172a3a);
 }
 .loc-dd-empty p {
   margin: 0;
   font-size: 0.8125rem;
+  line-height: 1.55;
   color: var(--color-text-secondary, #637587);
+}
+.loc-dd-empty .loc-dd-scope {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary, #7f90a0);
+}
+.loc-scope-hint {
+  margin: 12px 2px 0;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--color-text-tertiary, #7f90a0);
+}
+.loc-empty-card .loc-empty-scope {
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  color: var(--color-text-tertiary, #7f90a0);
+}
+.loc-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
 }
 .loc-dd-all {
   margin-top: 8px;

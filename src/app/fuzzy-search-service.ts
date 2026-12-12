@@ -4,6 +4,11 @@
  */
 
 import {
+  diagnoseEmptySearch,
+  type EmptySearchDiagnosis,
+  type EmptySearchDiagnosisInput,
+} from "../evidence/empty-search-guidance.ts";
+import {
   createFuzzySearchIndex,
   highlightMatchedText,
   type CommunityEntry,
@@ -39,6 +44,7 @@ export interface HomeSafeFuzzySearchApi {
   ): FuzzyGroupHit[];
   highlight(text: string, query: string): string;
   reasonLabel(reason: FuzzyMatchReason): string;
+  diagnoseEmpty(input: EmptySearchDiagnosisInput): EmptySearchDiagnosis;
 }
 
 interface IndexedGroupEntry extends CommunityEntry {
@@ -104,6 +110,9 @@ export function installFuzzySearchService(): void {
     },
     reasonLabel(reason) {
       return REASON_LABELS[reason] ?? "";
+    },
+    diagnoseEmpty(input) {
+      return diagnoseEmptySearch(input);
     },
   };
 
