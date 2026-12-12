@@ -7,32 +7,46 @@ import {
 } from "./empty-search-guidance.ts";
 
 test("跨城识别：覆盖显式外地城市与括号标注，豁免上海道路名及本地通用楼宇名", () => {
-  // 显式跨城查询
+  // 显式跨城查询（含词首与“我/在/查/搜/找/看/问”等短引导词前缀）
   assert.equal(detectOutOfShanghaiCity("北京天通苑"), "北京");
+  assert.equal(detectOutOfShanghaiCity("我在北京天通苑"), "北京");
+  assert.equal(detectOutOfShanghaiCity("在北京天通苑"), "北京");
+  assert.equal(detectOutOfShanghaiCity("查杭州滨江某小区"), "杭州");
+  assert.equal(detectOutOfShanghaiCity("搜深圳南山花园"), "深圳");
+  assert.equal(detectOutOfShanghaiCity("找广州珠江新城"), "广州");
+  assert.equal(detectOutOfShanghaiCity("看武汉光谷某苑"), "武汉");
+  assert.equal(detectOutOfShanghaiCity("问南京鼓楼某小区"), "南京");
+  assert.equal(detectOutOfShanghaiCity("我在北京市朝阳区"), "北京");
   assert.equal(detectOutOfShanghaiCity("天通苑（北京）"), "北京");
   assert.equal(detectOutOfShanghaiCity("天通苑(北京市)"), "北京");
   assert.equal(detectOutOfShanghaiCity("北京市朝阳区"), "北京");
   assert.equal(detectOutOfShanghaiCity("深圳市南山花园"), "深圳");
   assert.equal(detectOutOfShanghaiCity("杭州滨江某小区"), "杭州");
 
-  // 本地通用楼宇/住宅名不得判为跨城
+  // 本地通用楼宇/住宅名（即使带短引导词前缀）不得判为跨城
   assert.equal(detectOutOfShanghaiCity("北京大厦"), null);
+  assert.equal(detectOutOfShanghaiCity("我在北京大厦"), null);
+  assert.equal(detectOutOfShanghaiCity("查南京大楼"), null);
   assert.equal(detectOutOfShanghaiCity("南京大楼"), null);
   assert.equal(detectOutOfShanghaiCity("武汉公寓"), null);
+  assert.equal(detectOutOfShanghaiCity("找武汉公寓"), null);
   assert.equal(detectOutOfShanghaiCity("北京大厦B座"), null);
 });
 
 test("跨城识别豁免：保留上海城市名道路豁免，语境不明确时保守返回 null", () => {
-  // 上海以城市命名的道路与水系豁免
+  // 上海以城市命名的道路与水系豁免（含带短引导词前缀）
   assert.equal(detectOutOfShanghaiCity("南京西路"), null);
   assert.equal(detectOutOfShanghaiCity("南京西路108弄小区"), null);
+  assert.equal(detectOutOfShanghaiCity("我在南京西路108弄小区"), null);
   assert.equal(detectOutOfShanghaiCity("北京东路"), null);
   assert.equal(detectOutOfShanghaiCity("北京东路大楼"), null);
+  assert.equal(detectOutOfShanghaiCity("看北京东路大楼"), null);
   assert.equal(detectOutOfShanghaiCity("四川北路"), null);
   assert.equal(detectOutOfShanghaiCity("四川北路公寓"), null);
   assert.equal(detectOutOfShanghaiCity("重庆南路花园"), null);
 
-  // 语境不明确或已含上海时保守返回 null
+  // 语境不明确（非引导词前缀或仅单城市词）或已含上海时保守返回 null
+  assert.equal(detectOutOfShanghaiCity("静安北京公馆"), null);
   assert.equal(detectOutOfShanghaiCity("北京"), null);
   assert.equal(detectOutOfShanghaiCity("北京市场"), null);
   assert.equal(detectOutOfShanghaiCity("上海北京西路"), null);
@@ -77,7 +91,7 @@ test("核心小区名提取：支持阿拉伯数字期数、名称与数字间�
   assert.equal(fallback.kind, "shanghai_unrecorded");
 });
 
-test("去硬编码：totalRecords 与 city 由调用方决定，缺失有效条数时文案不出现数字", () => {
+test("去硬编码：totalRecords 与 city 由调用方决定；缺失条数时跨城/未收录无数字，区域筛选保留 allDistrictCount", () => {
   const with42 = diagnoseEmptySearch({
     query: "某未收录小区",
     city: "上海",
@@ -101,7 +115,7 @@ test("去硬编码：totalRecords 与 city 由调用方决定，缺失有效条�
   assert.match(customCity.explanation, /杭州市其他行政区共找到 3 个/u);
   assert.doesNotMatch(`${customCity.explanation}\n${customCity.scopeNotice}`, /上海|1057/u);
 
-  // 运行时缺失或传入非正数条数时，文案不得出现任何数字
+  // 缺失有效 totalRecords 时：shanghai_unrecorded 与 other_city_in_query 整段不出现数字
   const missingTotal = diagnoseEmptySearch({
     query: "某未收录小区",
     city: "上海",
@@ -117,6 +131,18 @@ test("去硬编码：totalRecords 与 city 由调用方决定，缺失有效条�
   });
   const crossCityText = `${missingTotalCrossCity.title}\n${missingTotalCrossCity.explanation}\n${missingTotalCrossCity.scopeNotice}`;
   assert.doesNotMatch(crossCityText, /\d/u);
+
+  // district_filtered 仍保留 allDistrictCount，仅 scopeNotice 不出现总条数数字
+  const missingTotalDistrict = diagnoseEmptySearch({
+    query: "某未收录小区",
+    city: "上海",
+    totalRecords: 0,
+    district: "浦东新区",
+    allDistrictCount: 5,
+  });
+  assert.equal(missingTotalDistrict.kind, "district_filtered");
+  assert.match(missingTotalDistrict.explanation, /5 个/u);
+  assert.doesNotMatch(missingTotalDistrict.scopeNotice, /\d/u);
 });
 
 test("边界健壮性：空查询与超长查询不抛错", () => {

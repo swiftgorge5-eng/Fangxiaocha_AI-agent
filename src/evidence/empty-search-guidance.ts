@@ -7,8 +7,8 @@
  *    无法确定归属时保守返回 null（残余风险：未列入常见城市表的小城市名，或外地确以“某城大厦”命名且未带“市”字的查询不会触发跨城提示）。
  * 2. 门牌/期数后缀剥离：覆盖“3期 / 三期”、名称与数字间空格、“XX号楼802室”等后缀；
  *    仅在调用方确认核心词有匹配记录时给出改搜建议。
- * 3. 动态范围说明：城市名与记录条数均由调用方传入，缺失有效条数时文案不展示数字；
- *    同时声明“未收录不等于房源没有风险”。
+ * 3. 动态范围说明：城市名与记录条数均由调用方传入；缺失有效条数时，other_city_in_query 与 shanghai_unrecorded 文案不展示数字，
+ *    district_filtered 仍保留 allDistrictCount；同时声明“未收录不等于房源没有风险”。
  */
 
 export type EmptySearchKind =
@@ -62,6 +62,8 @@ const LOCAL_ONE_CHAR_BUILDING_RE =
 const BRACKET_OPEN_TAIL_RE = /[（(【\[〔]\s*$/u;
 const BRACKET_CLOSE_HEAD_RE = /^\s*市?\s*[）)】\]〕]/u;
 const WORD_BOUNDARY_BEFORE_RE = /[\s·\-—、，,（(【\[〔/]$/u;
+const SHORT_LEAD_IN_PREFIX_RE =
+  /^[\s·\-—、，,/:：]*(?:请问|帮我|我想|想)?(?:我|住|住在|在|位于|去|查|查询|查看|查下|查一下|搜|搜索|搜下|搜一下|找|找下|找一下|看|看看|看下|看一下|问|问问|问下|问一下){1,3}(?:的)?[\s·\-—、，,/:：]*$/u;
 const LEADING_SEP_RE = /^[\s·\-—、，,/]+/u;
 
 /**
@@ -77,24 +79,26 @@ export function detectOutOfShanghaiCity(query: string): string | null {
     while (pos !== -1) {
       const before = raw.slice(0, pos);
       const after = raw.slice(pos + city.length);
+      const hasAllowedPrefix =
+        pos === 0 || (before.length <= 12 && SHORT_LEAD_IN_PREFIX_RE.test(before));
 
       // 1. 括号显式标注城市：如“天通苑（北京）”“天通苑(北京市)”
       if (BRACKET_OPEN_TAIL_RE.test(before) && BRACKET_CLOSE_HEAD_RE.test(after)) {
         return city;
       }
 
-      // 2. 显式带“市”行政区划词：如“北京市朝阳区”“深圳市南山花园”（排除“市场/市民”）
+      // 2. 显式带“市”行政区划词：如“北京市朝阳区”“我在北京市朝阳区”（排除“市场/市民”）
       if (
         after.startsWith("市") &&
         !after.startsWith("市场") &&
         !after.startsWith("市民") &&
-        (pos === 0 || WORD_BOUNDARY_BEFORE_RE.test(before))
+        (hasAllowedPrefix || WORD_BOUNDARY_BEFORE_RE.test(before))
       ) {
         return city;
       }
 
-      // 3. 词首出现城市名 + 具体异地区域或专名（排除道路水系与本地通用楼宇后缀）
-      if (pos === 0) {
+      // 3. 词首或“我/在/查/搜/找/看/问”等短引导词后出现城市名 + 异地专名（排除道路水系与本地通用楼宇后缀）
+      if (hasAllowedPrefix) {
         const afterClean = after.replace(LEADING_SEP_RE, "");
         if (
           afterClean &&
