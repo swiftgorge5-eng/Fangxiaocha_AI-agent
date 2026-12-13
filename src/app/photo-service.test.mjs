@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport } from "./photo-service.ts";
+import { buildReport, stripConflictingLeadingRoom } from "./photo-service.ts";
 import { verificationObservations } from "./verification.ts";
 import { normalizeObservations, SAFE_UNKNOWN_REASON } from "../photo/validate.ts";
 
@@ -227,4 +227,42 @@ test("不限空间上传时：报告标题优先展示模型识别出的中文�
   assert.equal(report.observations[0].title, "厨房 · 潮湿、水渍或霉斑");
   assert.equal(report.visible[0].title, "厨房 · 自然采光线索");
   assert.equal(report.limitations[0].title, "IMG_20261206_1521.jpg · 隔断、拼接或加建无法判断");
+});
+
+test("BUG-009 房间名冲突清洗：支持设施名词白名单、短句剥离、observation 清洗与同房间保留", () => {
+  // 设施名词白名单完整保留
+  assert.equal(stripConflictingLeadingRoom("厨房纸巾架松动", "卧室"), "厨房纸巾架松动");
+  assert.equal(stripConflictingLeadingRoom("浴室柜边角有水渍", "卧室"), "浴室柜边角有水渍");
+  assert.equal(stripConflictingLeadingRoom("阳台柜门板起皮", "客厅"), "阳台柜门板起皮");
+
+  // 短句与常规冲突前缀均剥离
+  assert.equal(stripConflictingLeadingRoom("厨房有霉斑", "卧室"), "有霉斑");
+  assert.equal(stripConflictingLeadingRoom("卫生间：墙角发霉", "卧室"), "墙角发霉");
+  assert.equal(stripConflictingLeadingRoom("厨房水槽下方柜板可见水渍", "卧室"), "水槽下方柜板可见水渍");
+
+  // 同房间不剥
+  assert.equal(stripConflictingLeadingRoom("卧室：窗边墙面起皮", "卧室"), "卧室：窗边墙面起皮");
+  assert.equal(stripConflictingLeadingRoom("主卧右侧踢脚线发黑", "卧室"), "主卧右侧踢脚线发黑");
+  assert.equal(stripConflictingLeadingRoom("浴室地面有水渍", "卫生间"), "浴室地面有水渍");
+
+  // buildReport 同时清洗 evidence 与 observation 字段
+  const manualBedroom = [{ id: "p1", name: "room.jpg", room: "卧室" }];
+  const rowWithObs = {
+    ...rowFor("p1", "moisture_trace", "present", ["厨房水槽下方柜板可见浅褐色水渍", "厨房有霉斑"]),
+    observation: "卫生间：墙角发霉",
+  };
+  const report = buildReport(manualBedroom, {
+    schema_version: 1,
+    observations: [
+      rowWithObs,
+      rowFor("p1", "renovation_trace", "unknown", ["浴室柜边角被遮挡，无法判断"]),
+      rowFor("p1", "partition_trace", "present", ["厨房纸巾架松动"]),
+    ],
+    photoRooms: [{ photoId: "p1", room: "kitchen" }],
+  });
+
+  assert.equal(report.observations[0].title, "卧室 · 潮湿、水渍或霉斑");
+  assert.equal(report.observations[0].phenomenon, "墙角发霉；水槽下方柜板可见浅褐色水渍；有霉斑");
+  assert.equal(report.observations[1].phenomenon, "厨房纸巾架松动");
+  assert.equal(report.limitations[0].phenomenon, "浴室柜边角被遮挡，无法判断");
 });

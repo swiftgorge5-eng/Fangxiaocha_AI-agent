@@ -170,6 +170,57 @@ function buildCrossRoomObservations(
   return list;
 }
 
+const FACILITY_NOUN_WHITELIST = [
+  "浴室柜",
+  "浴室镜",
+  "浴室门",
+  "厨房纸巾架",
+  "厨房纸",
+  "厨房秤",
+  "厨房门",
+  "阳台柜",
+  "阳台门",
+  "阳台栏杆",
+  "卫生间门",
+  "卫生间镜柜",
+  "玄关柜",
+  "餐边柜",
+  "客厅灯",
+  "客厅吊灯",
+  "卧室门",
+  "主卧门",
+  "次卧门",
+] as const;
+
+const LEADING_LOCATOR_RE = /^(?:在|位于)/u;
+const LEADING_ROOM_PREFIX_RE =
+  /^(?:在|位于)?(客厅|主卧|次卧|卧室|厨房|卫生间|洗手间|厕所|浴室|阳台|餐厅|书房|玄关|走廊)(?:里|内|中|的|处|[：:、，,\s])*/u;
+
+/**
+ * 消除手动空间分类与模型观察正文句首房间名的冲突（修复 BUG-009）：
+ * - 命中具体设施名词白名单（如“浴室柜”“厨房纸巾架”“阳台柜”）时完整保留，不做误剥；
+ * - 与最终生效房间一致（含主卧/次卧↔卧室、洗手间/厕所/浴室↔卫生间）时不剥；
+ * - 其余冲突句首房间前缀一律剥离（包括短句，如“厨房有霉斑”→“有霉斑”），仅当剥离后为空串时保留原文。
+ */
+export function stripConflictingLeadingRoom(text: string, resolvedRoom: string): string {
+  const trimmed = text.trim();
+  if (!trimmed || !resolvedRoom || resolvedRoom === UNCLASSIFIED_ROOM) return trimmed;
+  const withoutLocator = trimmed.replace(LEADING_LOCATOR_RE, "");
+  if (FACILITY_NOUN_WHITELIST.some((noun) => withoutLocator.startsWith(noun))) {
+    return trimmed;
+  }
+  const match = LEADING_ROOM_PREFIX_RE.exec(trimmed);
+  if (!match) return trimmed;
+  const mentioned = match[1];
+  const sameRoom =
+    mentioned === resolvedRoom ||
+    (resolvedRoom === "卧室" && (mentioned === "主卧" || mentioned === "次卧")) ||
+    (resolvedRoom === "卫生间" && (mentioned === "洗手间" || mentioned === "厕所" || mentioned === "浴室"));
+  if (sameRoom) return trimmed;
+  const rest = trimmed.slice(match[0].length).trim();
+  return rest.length > 0 ? rest : trimmed;
+}
+
 export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
   const resolvedRooms = resolvePhotoRooms(photos, result.photoRooms);
@@ -187,7 +238,19 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
       || photos[photoIndex]?.room?.trim()
       || photos[photoIndex]?.name?.trim()
       || `照片 ${photoIndex + 1}`;
-    const evidence = row.evidence.filter(Boolean).join("；") || "画面中看不到足以判断这一项的内容。";
+    const maybeObservation = (row as { observation?: unknown }).observation;
+    const rawObservation =
+      typeof maybeObservation === "string"
+        ? stripConflictingLeadingRoom(maybeObservation, resolvedRoom)
+        : "";
+    const cleanedEvidence = row.evidence
+      .filter(Boolean)
+      .map((item) => stripConflictingLeadingRoom(item, resolvedRoom));
+    const evidenceParts = [...cleanedEvidence];
+    if (rawObservation && !evidenceParts.includes(rawObservation)) {
+      evidenceParts.unshift(rawObservation);
+    }
+    const evidence = evidenceParts.join("；") || "画面中看不到足以判断这一项的内容。";
 
     if (row.state === "present") {
       // 采光项即使“可见”也不是风险，只作为可见事实记录。
