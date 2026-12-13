@@ -243,19 +243,57 @@ try {
   assert.ok(c4After >= 1, "切回全部区后应显示中远两湾城");
   report.cases.push({ id: 4, name: "区筛选切全部", pass: true, detail: { ...c4, afterSwitchCards: c4After }, screenshot: shot4 });
 
-  // Case 9: 同一小区的多条地址/分期记录聚合为一张卡
-  const c9 = await submitSearch("孙桥联建小区");
+  // Case 9: 同一小区的多条同地址记录聚合为一张卡
+  const c9 = await submitSearch("2022年精品小区住宅修缮工程");
   const c9Titles = await evalJs(`
     return [...document.querySelectorAll('#search-results-root .loc-card .loc-title-row strong')]
       .map((el) => el.textContent.trim());
   `);
-  const c9ExactCards = c9Titles.filter((title) => title === "孙桥联建小区").length;
+  const c9ExactCards = c9Titles.filter((title) => title === "2022年精品小区住宅修缮工程").length;
   report.cases.push({
     id: 9,
     name: "同一小区多记录聚合为一张卡",
     pass: c9ExactCards === 1,
     detail: { ...c9, titles: c9Titles, exactCards: c9ExactCards },
   });
+
+  // Case 11: 同名不同地址 A/B：搜索打开 B、周边卡打开 A 都不能串记录
+  const c11Search = await submitSearch("贝越佳园");
+  const c11Cards = await evalJs(`
+    return [...document.querySelectorAll('#search-results-root .loc-card')].map((card) => card.innerText);
+  `);
+  assert.ok(c11Cards.some((text) => text.includes("紫薇路 198 弄")), "搜索结果应显示 B 的地址");
+  assert.ok(c11Cards.some((text) => text.includes("紫薇路 193 弄")), "搜索结果应显示 A 的地址");
+
+  const c11B = await evalJs(`
+    const cards = [...document.querySelectorAll('#search-results-root .loc-card')];
+    const b = cards.find((card) => card.innerText.includes('紫薇路 198 弄'));
+    b?.click();
+    await new Promise(r=>setTimeout(r,2400));
+    return {
+      address: document.querySelector('.cr-hero p')?.textContent?.trim() || '',
+      issueCount: document.querySelectorAll('.cr-card').length,
+      nearby: [...document.querySelectorAll('.pa-spatial-item')].map((item) => item.innerText).slice(0, 6)
+    };
+  `);
+  assert.ok(c11B.address.includes("198"), `B 报告地址错误: ${c11B.address}`);
+  assert.equal(c11B.issueCount, 1, "B 报告只能有 B 自己的 1 条记录");
+  assert.ok(c11B.nearby.some((text) => text.includes("贝越佳园（北）") && text.includes("193")), "B 的周边应单独列出 A 的地址");
+
+  const c11A = await evalJs(`
+    const a = [...document.querySelectorAll('.pa-spatial-item')].find((item) => item.innerText.includes('贝越佳园（北）'));
+    a?.click();
+    await new Promise(r=>setTimeout(r,2400));
+    return {
+      address: document.querySelector('.cr-hero p')?.textContent?.trim() || '',
+      issueCount: document.querySelectorAll('.cr-card').length,
+      nearby: [...document.querySelectorAll('.pa-spatial-item')].map((item) => item.innerText).slice(0, 6)
+    };
+  `);
+  assert.ok(c11A.address.includes("193"), `A 报告地址错误: ${c11A.address}`);
+  assert.equal(c11A.issueCount, 1, "A 报告只能有 A 自己的 1 条记录");
+  assert.ok(c11A.nearby.some((text) => text.includes("贝越佳园（南）") && text.includes("198")), "A 的周边应单独列出 B 的地址");
+  report.cases.push({ id: 11, name: "同名不同地址不串记录", pass: true, detail: { search: c11Cards, B: c11B, A: c11A } });
 
   // Case 5: 示例收藏后其他示例仍在，刷新后收藏保留且其他示例仍在
   await waitFor(() => evalJs(`

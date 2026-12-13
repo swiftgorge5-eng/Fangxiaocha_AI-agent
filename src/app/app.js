@@ -13,7 +13,7 @@ import { REPORT_RULES } from '../core/report-rules.ts';
 import { toSafeError } from '../core/errors.ts';
 import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
 import { buildReportSynthesis, renderSynthesisCard } from './report-synthesis.ts';
-import { groupsFromCommunities, groupsFromCorpus, recordsForGroup as recordsForGroupFromCorpus } from './community-groups.ts';
+import { groupsFromCommunities, groupsFromCorpus, recordsForGroup as recordsForGroupFromCorpus, recordsForSeed } from './community-groups.ts';
 // Replace this adapter with the team's photo service. Inputs remain local until run() is called.
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
@@ -561,8 +561,9 @@ function searchSpatialSection(){
  const cards=matches.map(match=>{
   const rec=corpusRecordById(match.recordId);
   const summary=rec?.issue_summary?`<small class="loc-spatial-summary">${escapeHtml(rec.issue_summary)}</small>`:'';
+  const address=rec?.address?` · ${escapeHtml(rec.address)}`:'';
   const boundary=match.distanceMeters>=450?' · 接近 500 米边界':'';
-  const meta=`${escapeHtml(match.district)} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
+  const meta=`${escapeHtml(match.district)}${address} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
   return `<button type="button" class="loc-card loc-spatial-card" data-open-spatial="${escapeHtml(match.recordId)}">
    <span class="loc-building">${icon('pin')}</span>
    <span class="loc-label"><strong>${escapeHtml(match.communityName)}</strong><small>${meta}</small>${summary}</span>
@@ -817,7 +818,7 @@ async function openSpatialRecord(recordId,originOverride=null){
  await ensureCorpus();
  const seed=corpusRecordById(recordId);
  if(!seed){toast('未找到这条历史记录');return;}
- const records=corpus.filter(item=>item.city===seed.city&&item.district===seed.district&&item.entity_name===seed.entity_name);
+ const records=recordsForSeed(seed,corpus);
  const groupRecords=records.length?records:[seed];
  const origin=originOverride||(state.pickedLocation?{...state.pickedLocation}:(state.report?.spatialOrigin||state.report?.location?{...(state.report.spatialOrigin||state.report.location)}:null));
  const report={id:uid(),type:'community',title:seed.entity_name+' · 历史问题',name:seed.entity_name,city:seed.city,district:seed.district,address:seed.address,location:null,spatialOrigin:origin,items:structuredClone(groupRecords),createdAt:new Date().toISOString(),summary:groupRecords[0].issue_summary};
@@ -1124,8 +1125,9 @@ function spatialSection(report,wrapped=false){
  const rows=matches.map(match=>{
   const rec=corpusRecordById(match.recordId);
   const summary=rec?.issue_summary?`<span class="pa-spatial-summary">${escapeHtml(rec.issue_summary)}</span>`:'';
+  const address=rec?.address?` · ${escapeHtml(rec.address)}`:'';
   const boundary=match.distanceMeters>=450?' · 接近 500 米边界':'';
-  const meta=`${escapeHtml(match.district)} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
+  const meta=`${escapeHtml(match.district)}${address} · 距选点 ${service.format(match.distanceMeters)}（直线）${boundary} · ${kindText[match.kind]||'关联点位'} · ${match.confidence==='verified'?'坐标已核验':'区县一致匹配'}`;
   if(rec){
    return `<li><button type="button" class="pa-spatial-item" data-open-spatial="${escapeHtml(match.recordId)}"><span class="pa-spatial-copy"><strong>${escapeHtml(match.communityName)}</strong><span class="pa-spatial-meta">${meta}</span>${summary}</span><span class="pa-spatial-arrow" aria-hidden="true">${icon('arrow')}</span></button></li>`;
   }

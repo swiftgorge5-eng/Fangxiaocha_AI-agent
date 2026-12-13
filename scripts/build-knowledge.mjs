@@ -40,6 +40,24 @@ function normalizeName(value) {
     .trim();
 }
 
+/**
+ * 同名不同地址必须能分开：只保留街道/弄级别的地址指纹。
+ * 括号里的楼栋号、房号会被去掉；括号里的“西块/东块/二期”等阶段词保留。
+ */
+export function normalizeAddressKey(value) {
+  let text = String(value ?? "")
+    .normalize("NFKC")
+    .replace(/\s+/gu, "")
+    .replace(/[·・]/gu, "");
+  text = text.replace(/[（(]([^）)]*)[）)]/gu, (match, inner) =>
+    /[\d号弄栋室楼层]/u.test(inner) ? "" : match);
+  const lane = /^(.{0,40}?弄)/u.exec(text);
+  if (lane) return lane[1];
+  const road = /^(.{0,40}?(?:路|街|道|巷|公路|大道|村|镇))/u.exec(text);
+  if (road) return road[1];
+  return text;
+}
+
 function parentheticals(value) {
   const out = [];
   for (const match of String(value ?? "").matchAll(/[（(]([^）)]*)[）)]/gu)) {
@@ -89,6 +107,13 @@ function addUnique(list, value) {
   if (text && !list.includes(text)) list.push(text);
 }
 
+function cleanAddress(value) {
+  return String(value ?? "")
+    .replace(/^(?:原表地址|地址)[：:\s]*/u, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
 function mergeRecordIntoCommunity(community, record) {
   community.recordIds.push(record.id);
   for (const tag of record.tags ?? []) community.tags.add(tag);
@@ -100,12 +125,12 @@ function mergeRecordIntoCommunity(community, record) {
   if (rawName && rawName !== community.name) addUnique(community.aliases, rawName);
   for (const alias of record.entity_aliases ?? []) addUnique(community.aliases, alias);
   for (const extra of parentheticals(rawName)) {
-    if (looksLikeAddress(extra)) addUnique(community.addresses, extra);
+    if (looksLikeAddress(extra)) addUnique(community.addresses, cleanAddress(extra));
     else addUnique(community.aliases, extra);
     if (/期/u.test(extra)) community.phase = extra;
   }
-  if (record.address) addUnique(community.addresses, record.address);
-  for (const candidate of extractAddressCandidates(record.affected_scope)) addUnique(community.addresses, candidate);
+  if (record.address) addUnique(community.addresses, cleanAddress(record.address));
+  for (const candidate of extractAddressCandidates(record.affected_scope)) addUnique(community.addresses, cleanAddress(candidate));
   for (const alias of deriveAliases(community.name)) addUnique(community.aliases, alias);
   for (const alias of deriveAliases(rawName)) addUnique(community.aliases, alias);
   community.aliases = community.aliases.filter((item) => item !== community.name);
@@ -192,17 +217,46 @@ export function buildKnowledge({
   const parsed = parseHistoricalLibrary(markdown);
   const records = parsed.map(flattenRecord);
 
-  const communities = new Map();
+  const byName = new Map();
   for (const record of records) {
-    const key = [record.city, record.district, normalizeName(record.entity_name)].join("|");
-    const id = `c_${sha256(key).slice(0, 12)}`;
-    if (!communities.has(key)) communities.set(key, communityFor(record, id));
-    const community = communities.get(key);
-    mergeRecordIntoCommunity(community, record);
+    const baseKey = [record.city, record.district, normalizeName(record.entity_name)].join("|");
+    if (!byName.has(baseKey)) byName.set(baseKey, []);
+    byName.get(baseKey).push(record);
+  }
+
+  const communities = new Map();
+  for (const [baseKey, bucketRecords] of byName) {
+    const byAddress = new Map();
+    for (const record of bucketRecords) {
+      const addressKey = normalizeAddressKey(record.address);
+      if (!byAddress.has(addressKey)) byAddress.set(addressKey, []);
+      byAddress.get(addressKey).push(record);
+    }
+    const addressKeys = [...byAddress.keys()].filter(Boolean);
+    const groups = [];
+    if (addressKeys.length <= 1) {
+      // 只有一个地址（或全都没地址）时，同名的无地址记录并入该社区。
+      groups.push([addressKeys[0] ?? "", bucketRecords]);
+    } else {
+      // 同名多地址：每个地址独立成社区，绝不把 A 的记录并进 B。
+      for (const [addressKey, recordsAtAddress] of byAddress) {
+        if (addressKey) groups.push([addressKey, recordsAtAddress]);
+      }
+      const unknown = byAddress.get("") ?? [];
+      if (unknown.length) groups.push(["", unknown]);
+    }
+    for (const [addressKey, recordsAtAddress] of groups) {
+      const key = `${baseKey}|${addressKey}`;
+      const id = `c_${sha256(key).slice(0, 12)}`;
+      const community = communityFor(recordsAtAddress[0], id);
+      for (const record of recordsAtAddress) mergeRecordIntoCommunity(community, record);
+      communities.set(key, community);
+    }
   }
 
   const communityList = [...communities.values()].sort((a, b) =>
-    [a.city, a.district, a.name].join("|").localeCompare([b.city, b.district, b.name].join("|"), "zh-CN"),
+    [a.city, a.district, a.name, a.addresses[0] ?? ""].join("|")
+      .localeCompare([b.city, b.district, b.name, b.addresses[0] ?? ""].join("|"), "zh-CN"),
   );
 
   const recordById = new Map(records.map((record) => [record.id, record]));
@@ -304,15 +358,24 @@ export function buildKnowledge({
     chunk: community.chunk ?? null,
   }));
 
-  const searchEntries = communityPayload.map((community) => ({
-    id: community.id,
-    name: community.name,
-    district: community.district,
-    aliases: community.aliases,
-    recordCount: community.recordCount,
-    members: community.members,
-    joint: community.joint,
-  }));
+  const nameCounts = new Map();
+  for (const community of communityPayload) {
+    const key = `${community.city}|${community.district}|${community.name}`;
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+  const searchEntries = communityPayload.map((community) => {
+    const duplicate = (nameCounts.get(`${community.city}|${community.district}|${community.name}`) ?? 0) > 1;
+    return {
+      id: community.id,
+      name: community.name,
+      district: community.district,
+      aliases: community.aliases,
+      ...(duplicate ? { address: community.addresses[0] ?? "" } : {}),
+      recordCount: community.recordCount,
+      members: community.members,
+      joint: community.joint,
+    };
+  });
   const searchIndex = { schema: "fangxiaocha-kb-search/v1", communities: searchEntries };
   const searchText = jsonStable(searchIndex);
   mkdirSync(outDir, { recursive: true });

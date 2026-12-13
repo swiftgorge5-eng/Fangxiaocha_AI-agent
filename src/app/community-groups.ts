@@ -91,3 +91,15 @@ export function recordsForGroup(group: AppGroup, corpus: readonly CorpusRecordLi
   if (ids.size) return corpus.filter((record) => ids.has(record.id));
   return corpus.filter((record) => record.communityId === group.key);
 }
+
+/**
+ * 周边卡片点开的必须是“这条记录所属的社区”，不是“同区同名”的全部记录。
+ * 没有 communityId 时只返回 seed 本身，宁可不聚合，也不把 A 的记录算到 B。
+ */
+export function recordsForSeed(seed: CorpusRecordLike, corpus: readonly CorpusRecordLike[]): CorpusRecordLike[] {
+  if (seed.communityId) {
+    const records = corpus.filter((record) => record.communityId === seed.communityId);
+    if (records.length) return records;
+  }
+  return corpus.filter((record) => record.id === seed.id);
+}

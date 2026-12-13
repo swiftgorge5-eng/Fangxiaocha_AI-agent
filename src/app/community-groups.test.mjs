@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupsFromCommunities, groupsFromCorpus, recordsForGroup } from "./community-groups.ts";
+import { groupsFromCommunities, groupsFromCorpus, recordsForGroup, recordsForSeed } from "./community-groups.ts";
 
 test("社区索引转卡片：地址回退、城市默认、记录数", () => {
   const groups = groupsFromCommunities([{
@@ -42,4 +42,13 @@ test("按 recordIds 或 communityId 取记录", () => {
   assert.deepEqual(recordsForGroup(withIds, corpus).map((item) => item.id), ["r2"]);
   const withoutIds = { key: "c1", community: { id: "c1", name: "A" } };
   assert.deepEqual(recordsForGroup(withoutIds, corpus).map((item) => item.id), ["r1", "r2"]);
+});
+
+test("周边卡点开 B：只取 B 的 communityId，绝不按同名合并 A", () => {
+  const corpus = [
+    { id: "A1", entity_name: "同名小区", address: "测试路1弄", communityId: "cA" },
+    { id: "B1", entity_name: "同名小区", address: "测试路2弄", communityId: "cB" },
+  ];
+  assert.deepEqual(recordsForSeed(corpus[1], corpus).map((item) => item.id), ["B1"]);
+  assert.deepEqual(recordsForSeed({ id: "A1", entity_name: "同名小区" }, corpus).map((item) => item.id), ["A1"]);
 });
