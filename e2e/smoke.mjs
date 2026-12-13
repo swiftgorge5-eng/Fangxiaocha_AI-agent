@@ -328,6 +328,12 @@ try {
   report.layoutCheck393x852.uploadedReport = report393;
   report.cases.push({ id: 7, name: "报告照片下方文字不左侧裁切", pass: true, detail: { captions390: c8Detail.captions, captions393: report393.captions }, screenshot: await shot("07-report-caption-393x852.png") });
 
+  const c10 = await evalJs(`
+    const card = document.querySelector('.synthesis-card');
+    return { hasCard: Boolean(card), text: card?.innerText?.slice(0, 160) || '' };
+  `);
+  report.cases.push({ id: 10, name: "报告页综合研判卡片", pass: c10.hasCard, detail: c10 });
+
   assert.equal(report.pageErrors.length, 0, `页面存在报错: ${report.pageErrors.join("; ")}`);
   ws.close();
 } finally {

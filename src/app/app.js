@@ -12,6 +12,7 @@ import { runSampleRoom } from './sample-room.ts';
 import { REPORT_RULES } from '../core/report-rules.ts';
 import { toSafeError } from '../core/errors.ts';
 import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
+import { synthesize } from '../agent/synthesize.ts';
 // Replace this adapter with the team's photo service. Inputs remain local until run() is called.
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
@@ -1191,7 +1192,7 @@ function paOverview(report,model){
  const stored=state.records.find(r=>r.id===report.id)||report;
  const tabs=`<div class="report-tabs" role="group" aria-label="报告内容">${[['visible','照片观察'],['history','历史线索'],['check','看房清单']].map(([key,title])=>`<button data-action="pa-section" data-section="${key}" aria-pressed="${section===key}">${title}</button>`).join('')}</div>`;
  const historyBlock=`${spatialSection(report,true)}<section class="empty-card"><h3>${report.communityLabel?e(report.communityLabel):'尚未关联小区资料'}</h3><p>照片报告不代替历史资料检索。${report.communityLabel?'可继续查询关联小区。':'添加小区名称后可另行查询。'}</p><button class="btn" data-action="report-query">查询小区</button></section>`;
- const content=section==='visible'?`${findings}${paCrossRoom(report)}<section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看空间</h2></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>`:section==='check'?`<section class="pa-report-section"><h2 class="pa-section-title">看房清单</h2>${paVisitCard(report,rooms)||'<p class="pa-no-items">暂无具体核实建议，请结合现场情况补充。</p>'}</section>`:historyBlock;
+ const content=section==='visible'?`${synthesisCard(report)}${findings}${paCrossRoom(report)}<section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看空间</h2></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>`:section==='check'?`<section class="pa-report-section"><h2 class="pa-section-title">看房清单</h2>${paVisitCard(report,rooms)||'<p class="pa-no-items">暂无具体核实建议，请结合现场情况补充。</p>'}</section>`:historyBlock;
  return `<div class="unified-report"><section class="report-cover ${photos.length===1?'single-photo':''}">${paGallery(photos,false)}<span class="photo-label">${report.demo?'Sample Report':'Photo Report'}</span><button class="circle report-favorite ${stored.favorite?'saved':''}" data-favorite="${e(report.id)}" aria-label="${stored.favorite?'取消收藏':'收藏报告'}">${icon('heart')}</button></section><div class="report-title-line"><span lang="en">PHOTO REPORT</span><span>${report.demo?'预设示例':'照片观察'}</span></div><h2 class="report-name">${e(report.title||'照片分析报告')}</h2><p class="report-meta">${rooms.length} 个空间 · ${photos.length} 个照片视角</p>${photoLocationCard(report)}<div class="report-summary"><span>${icon('eye')}</span><div><strong>照片观察与待核实事项</strong><p>${report.demo?'示例资料，不代表真实房源。':'依据可见细节整理，现场情况仍需核实。'}</p></div></div>${tabs}<div class="report-content">${content}</div><div class="report-actions"><button class="btn" data-action="download">${icon('download')} 导出报告</button><button class="btn secondary" data-action="print">打印</button></div><p class="footer-note">${report.demo?'预设示例 · 非真实照片分析。<br>':''}照片不能证明空气质量、产权或合同真实性。</p></div>`;
 }
 
@@ -1285,6 +1286,49 @@ window.addEventListener('popstate',event=>{
  paRoute.other=false;
 });
 
+function synthesisHistoryRecord(item){
+ return {
+  title:item.entity_name||item.title||'',
+  issue_summary:item.issue_summary||item.overview||'',
+  record_date:item.record_date||item.published_at||'',
+  tags:Array.isArray(item.tags)?item.tags:[],
+  source_name:item.source_name||'',
+  source_url:item.source_url||''
+ };
+}
+function synthesisForReport(report){
+ if(!report)return null;
+ if(report.synthesis)return report.synthesis;
+ const photoObservations=(report.observations||[]).filter(item=>item&&item.advice).map(item=>({title:item.title,phenomenon:item.phenomenon,advice:item.advice}));
+ const photoLimitations=(report.limitations||[]).map(item=>({title:item.title,phenomenon:item.phenomenon,limitation:item.limitation}));
+ let historyRecords=[];
+ if(report.type==='community'){
+  historyRecords=(report.items||[]).map(synthesisHistoryRecord);
+ }else if(report.communityLabel){
+  historyRecords=corpus
+   .filter(record=>record.entity_name===report.communityLabel||(record.entity_aliases||[]).includes(report.communityLabel))
+   .slice(0,3)
+   .map(synthesisHistoryRecord);
+ }
+ const synthesis=synthesize({
+  photoObservations,
+  photoLimitations,
+  history:{communityName:report.communityLabel||report.name||'',records:historyRecords},
+  listingText:report.listingText||''
+ });
+ report.synthesis=synthesis;
+ return synthesis;
+}
+function synthesisCard(report){
+ const result=synthesisForReport(report);
+ if(!result)return '';
+ const labels={high:'优先核实',medium:'建议核实',low:'了解'};
+ const priorities=result.priorities.map(item=>`<li class="synthesis-priority synthesis-${item.severity}"><span class="synthesis-badge">${labels[item.severity]}</span><strong>${escapeHtml(item.title)}</strong>${item.reason?`<p>${escapeHtml(item.reason)}</p>`:''}<p class="synthesis-action">${escapeHtml(item.action)}</p></li>`).join('');
+ const questions=result.questions.length?`<div class="synthesis-block"><h3>要问中介/房东</h3><ul>${result.questions.map(item=>`<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`:'';
+ const missing=result.missingEvidence.length?`<div class="synthesis-block"><h3>还缺什么</h3><ul>${result.missingEvidence.map(item=>`<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`:'';
+ if(!priorities&&!questions&&!missing)return '';
+ return `<section class="pa-report-section synthesis-card"><div class="pa-title-row"><h2 class="pa-section-title">综合研判</h2><span class="pa-hint">规则版 · 历史/周边只作线索</span></div><p class="synthesis-summary">${escapeHtml(result.summary)}</p>${priorities?`<ol class="synthesis-list">${priorities}</ol>`:''}${questions}${missing}</section>`;
+}
 function reportPage(report){
  return report.type==='community'?communityReport(report):paRoute.view==='full'?photoReport(paFullReportData(report)):paPage(report);
 }
@@ -1456,6 +1500,7 @@ function communityReport(report){
   <button type="button" class="btn secondary cr-map" data-action="show-community-location">${icon('pin')}在地图上查看小区</button>
  </div></section>
  ${spatialSection(report)}
+ ${synthesisCard(report)}
  ${report.items.map(communityIssue).join('')}
  <details class="cr-more"><summary>更多操作 ${communityChevron}</summary><div><button class="btn secondary" data-action="download">导出 JSON</button><button class="btn secondary" data-action="print">打印 / PDF</button></div></details>`;
 }
