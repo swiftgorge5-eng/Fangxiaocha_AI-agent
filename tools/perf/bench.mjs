@@ -12,6 +12,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { createFuzzySearchIndex, toPinyin } from "../../src/evidence/fuzzy-search.ts";
 import { createSpatialIndex } from "../../src/evidence/spatial.ts";
+import { parseHistoricalLibrary } from "../../src/evidence/parser.ts";
 import { wgs84ToGcj02 } from "../../src/ui/map/gcj02.ts";
 import { PREFERRED_READINGS } from "../search/pinyin-preferences.mjs";
 
@@ -34,13 +35,11 @@ function stats(samples) {
   };
 }
 
-// 1. 读取真实语料（1,057 条）
+// 1. 读取真实语料（1,057 条）：直接读 RAG，避免依赖 gitignore 的 public/kb 产物。
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const markerIdx = html.indexOf('id="knowledge"');
-const jsonStart = html.indexOf(">", markerIdx) + 1;
-const jsonEnd = html.indexOf("</script>", jsonStart);
-const rawKbJson = html.slice(jsonStart, jsonEnd);
-const corpus = JSON.parse(rawKbJson);
+const corpus = parseHistoricalLibrary(
+  fs.readFileSync(path.join(ROOT, "RAG", "小区历史问题.md"), "utf8"),
+).map((record) => record.metadata);
 
 const grouped = new Map();
 for (const item of corpus) {
