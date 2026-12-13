@@ -13,6 +13,7 @@ import { REPORT_RULES } from '../core/report-rules.ts';
 import { toSafeError } from '../core/errors.ts';
 import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
 import { buildReportSynthesis, renderSynthesisCard } from './report-synthesis.ts';
+import { groupsFromCommunities, groupsFromCorpus, recordsForGroup as recordsForGroupFromCorpus } from './community-groups.ts';
 // Replace this adapter with the team's photo service. Inputs remain local until run() is called.
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
@@ -451,39 +452,11 @@ function districtLabel(group){
 }
 
 function allCorpusGroups(){
- const communities=window.HomeSafeKnowledge?.communities;
- if(Array.isArray(communities)&&communities.length){
-  return communities.map(community=>({
-   key:community.id,
-   name:community.name,
-   city:community.city||'上海市',
-   district:community.district,
-   address:community.address||(community.addresses||[])[0]||'',
-   joint:!!community.joint,
-   aliases:Array.isArray(community.aliases)?community.aliases:[],
-   members:Array.isArray(community.members)?community.members:[],
-   records:[],
-   recordCount:community.recordCount||0,
-   community
-  }));
- }
- const grouped=new Map();
- for(const item of corpus){
-  const key=[item.city,item.district,item.entity_name,item.address||''].join('|');
-  if(!grouped.has(key))grouped.set(key,{key,name:item.entity_name,city:item.city,district:item.district,address:item.address,joint:!!item.entity_members?.length,aliases:[],members:[],records:[]});
-  const entry=grouped.get(key);
-  entry.records.push(item);
-  for(const alias of item.entity_aliases||[]){if(alias&&!entry.aliases.includes(alias))entry.aliases.push(alias);}
-  for(const member of item.entity_members||[]){if(member&&!entry.members.includes(member))entry.members.push(member);}
- }
- return [...grouped.values()];
+ const groups=groupsFromCommunities(knowledgeCommunities);
+ return groups.length?groups:groupsFromCorpus(corpus);
 }
 function recordsForGroup(group){
- if(!group)return [];
- if(Array.isArray(group.records)&&group.records.length)return group.records;
- const ids=new Set(group.community?.recordIds||[]);
- if(ids.size)return corpus.filter(record=>ids.has(record.id));
- return corpus.filter(record=>record.communityId===group.key);
+ return group?recordsForGroupFromCorpus(group,corpus):[];
 }
 async function recordsForGroupAsync(group){
  const records=recordsForGroup(group);
