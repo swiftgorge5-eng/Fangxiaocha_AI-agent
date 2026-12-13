@@ -1,4 +1,10 @@
-import { normalizeSampleRooms, filterRecords } from './sample-view-model.mjs';
+import {
+ normalizeSampleRooms,
+ filterRecords,
+ countPending,
+ pendingVisitItems,
+ partitionRecordsWithExamples,
+} from './sample-view-model.mjs';
 
 import { verificationObservations } from "./verification.ts";
 'use strict';
@@ -138,8 +144,8 @@ function analysisButton(){
 
 function homeRecordScore(r){return r.demo?68:(typeof r.score==='number'&&Number.isFinite(r.score)&&r.score>=0&&r.score<=100?r.score:null);}
 const homeExamples=[
- {id:'home-example-one',title:'松庭里 · 南向一居',image:'samples/sample-01.jpg',date:'2026-11-07',rooms:['客厅'],score:null,risks:2,pending:7},
- {id:'home-example-two',title:'巴黎花园 · 卧室',image:'samples/sample-03.jpg',date:'2026-11-06',rooms:['卧室'],score:null,risks:1,pending:3}
+ {id:'home-example-one',title:'松庭里 · 南向一居',image:'samples/sample-01.jpg',date:'2026-11-07',rooms:['客厅'],score:null},
+ {id:'home-example-two',title:'巴黎花园 · 卧室',image:'samples/sample-03.jpg',date:'2026-11-06',rooms:['卧室'],score:null}
 ];
 
 function homeRecentCard(report,example=false){
@@ -156,11 +162,12 @@ function homeRecentCard(report,example=false){
 }
 
 function homePage(){
- const recent=state.records.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,2);
+ const {realRecords,examples}=partitionRecordsWithExamples(state.records,homeExamples.map(makeHomeExample));
+ const recent=realRecords.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,2);
  const showExamples=!state.recordsLoading&&!state.recordError&&!recent.length;
  const recentContent=state.recordsLoading?'<div class="home-loading" role="status"><span class="spinner"></span>正在读取…</div>'
   :state.recordError?'<div class="error" role="alert">读取失败<button class="btn text" data-action="reload-records">重试</button></div>'
-  :`<div class="recently-list" aria-label="最近看房记录">${(showExamples?homeExamples:recent).map(item=>homeRecentCard(item,showExamples)).join('')}</div>`;
+  :`<div class="recently-list" aria-label="最近看房记录">${(showExamples?examples:recent).map(item=>homeRecentCard(item,showExamples)).join('')}</div>`;
  return `<h1 class="hero-title home-slogan" lang="en">A Place to Call <em>Home.</em></h1>
  <button class="searchbar" type="button" data-tab="assistant"><span class="spark">${icon('spark')}</span><span>问小查：看房时要注意些什么？</span><span class="end">${icon('plus')}</span></button>
  <article class="feature photo-feature">
@@ -248,7 +255,8 @@ function cancelSampleRoom(){
 function openHomeExample(id){
  const example=homeExamples.find(item=>item.id===id);
  if(!example)return;
- const report={id,createdAt:example.date+'T12:00:00+08:00',type:'photo',demo:true,title:example.title,sampleRooms:example.rooms,homeExample:example};
+ const saved=state.records.find(r=>r.id===id);
+ const report=saved?{...makeHomeExample(example),...saved,demo:true,homeExample:example}:makeHomeExample(example);
  openReport(report,false);
 }
 
@@ -818,17 +826,17 @@ const paSampleRooms=[
  {name:'客厅',score:84,thumb:'living',asset:'livingFull',summary:'空间开阔明亮，布局合理，整体状态良好。',detail:'整体表现良好，采光充足、整洁度高，空间舒适且维护状态较好。',
   metrics:[["sun","日间采光",93],["sparkle","可见整洁度",86],["cube","布局便利度",84],["shield","可见维护状态",73]],
   features:['采光通透，日间自然光充足','空间布局规整，动线顺畅','整体干净整洁，风格简约温馨'],
-  preview:['面积适中，采光良好，动线顺畅，功能齐全。','墙面局部有轻微使用痕迹，建议复核是否需要翻新。','采光通风佳，视野开阔，空间利用率高。'],
-  risks:[['drop','潜在渗水风险','窗户周边未见明显渗水，但建议关注雨季的密封与防水情况。','现场查看窗框接缝与窗台是否有水印或起皮。'],['wind','通风效率一般','以自然通风为主，空气流通尚可，若对通风要求较高可考虑加强换气或配置新风。','现场打开窗户，观察是否能形成对流。']],
+  preview:['面积适中，采光良好，动线顺畅，功能齐全。','墙面局部有轻微使用痕迹，建议复核是否需要翻新。','窗边自然光充足，视野开阔，空间利用率高。'],
+  risks:[['drop','潜在渗水风险','窗户周边未见明显渗水，但建议关注雨季的密封与防水情况。','现场查看窗框接缝与窗台是否有水印或起皮。'],['wind','通风待现场确认','照片无法判断通风，需现场开窗观察空气流通与室内气味。','现场打开窗户，观察是否能形成对流。']],
   highlights:[['sun','采光条件优越','大面积窗户，光线充足，空间更明亮通透。'],['sofa','使用舒适度高','面积适中，布局合理，适合家庭日常起居与会客。'],['leaf','居住氛围温馨','色调柔和、搭配简约，整体氛围舒适宜居。']]},
  {name:'卧室',score:83,asset:'bed',summary:'采光充足，空间规整，居住舒适。',metrics:[["sun","采光",89],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",83]],features:['布局规整','光线柔和','地面整洁'],risks:[['drop','窗框待核实','可现场查看窗框密封和窗台状态。','查看窗边有没有水印。']],highlights:[['sun','自然采光','窗边采光开阔。']]},
  {name:'厨房',score:80,thumb:'kitchen',asset:'kitchenFull',summary:'功能完整，台面整洁，需关注橱柜五金使用状况。',detail:'功能完整，台面整洁，动线顺畅，但收纳空间略有不足，整体使用良好。',
   metrics:[["sparkle","整洁度",82],["layers","功能完整性",83],["shield","维护状态",75],["like","使用便利度",80]],
-  features:['功能分区合理','台面整洁干净','设备状态良好','采光通风较好'],
+  features:['功能分区合理','台面整洁干净','设备状态良好','靠窗自然采光'],
   risks:[['drop','油烟排放风险','未见清晰的油烟机工作状态，建议确认排烟效果及清洁维护情况。','现场开启油烟机并确认排烟。'],['boxes','收纳空间不足','吊柜与地柜容量一般，如烹饪频率较高，可能存在收纳压力。','打开柜门，确认内部容量、五金与受潮情况。']],
-  highlights:[['sun','采光通风良好','靠窗设计，自然采光充足，通风条件较好，有助于保持空气清新。'],['grid','功能配置齐全','配备灶台、油烟机、洗槽及充足台面，满足日常烹饪需求。'],['leaf','动线高效顺畅','操作区、清洗区与备餐区衔接自然，使用流畅便捷。']]},
+  highlights:[['sun','靠窗自然采光','靠窗设计，自然采光充足；照片无法判断通风，需现场开窗确认。'],['grid','功能配置齐全','配备灶台、油烟机、洗槽及充足台面，满足日常烹饪需求。'],['leaf','动线高效顺畅','操作区、清洗区与备餐区衔接自然，使用流畅便捷。']]},
  {name:'卫生间',score:78,asset:'bath',summary:'干湿分离，整体整洁，建议复核防水及排水情况。',metrics:[["sparkle","整洁度",85],["layers","功能完整性",80],["shield","维护状态",69],["like","使用便利度",78]],features:['干湿分离','台面整洁'],risks:[['drop','排水待核实','照片无法验证防水和排水速度。','现场放水检查地漏及积水情况。']],highlights:[['grid','功能分区清楚','洗漱区与淋浴区分隔。']]},
- {name:'阳台',score:85,asset:'balcony',summary:'采光通风良好，可满足日常晾晒与收纳。',metrics:[["sun","采光",95],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",85]],features:['视野开阔','晾晒空间充足'],risks:[['shield','护栏待核实','可现场确认护栏固定情况。','查看固定点有无明显松动或锈蚀。']],highlights:[['wind','通风开阔','阳台与室外连通。']]}
+ {name:'阳台',score:85,asset:'balcony',summary:'日间采光充足，可满足日常晾晒与收纳。',metrics:[["sun","采光",95],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",85]],features:['视野开阔','晾晒空间充足'],risks:[['shield','护栏待核实','可现场确认护栏固定情况。','查看固定点有无明显松动或锈蚀。']],highlights:[['sun','视野开阔','阳台设有外窗，照片无法判断通风，需现场开窗确认。']]}
 ];
 const paRoute={id:null,view:'overview',room:0,scroll:0};
 const paVisitChecks=new Map();
@@ -843,9 +851,12 @@ function paSamplePhotos(rooms){
 function paModel(report){
  if(report.demo){
   const rooms=paRoomsForSample(report);
-  if(rooms.length===paSampleRooms.length)return {rooms,score:report.homeExample?.score??82,summary:'整体房屋采光充足、通风良好，空间整洁有序，功能布局较为完善，居住舒适度较高；但在细节上仍有少量需要关注的事项，如局部墙面痕迹、部分设施的维护状况等，建议进一步核实确认。',counts:report.homeExample?[report.homeExample.risks,4,report.homeExample.pending]:[2,4,1]};
+  const highlightCount=rooms.reduce((sum,room)=>sum+room.highlights.length,0);
+  const riskCount=rooms.reduce((sum,room)=>sum+room.risks.length,0);
+  const pendingCount=countPending(report,rooms);
+  if(rooms.length===paSampleRooms.length)return {rooms,score:report.homeExample?.score??82,summary:'整体房屋日间采光充足，空间整洁有序，功能布局较为完善；照片无法判断通风，需现场开窗核实，细节处仍有少量事项建议进一步确认。',counts:[riskCount,highlightCount,pendingCount]};
   const score=rooms.length?Math.round(rooms.reduce((sum,room)=>sum+room.score,0)/rooms.length):null;
-  return {rooms,score,summary:rooms.map(room=>room.name).join('、')+'的照片分析示例。',counts:[0,rooms.reduce((sum,room)=>sum+room.highlights.length,0),rooms.reduce((sum,room)=>sum+room.risks.length,0)]};
+  return {rooms,score,summary:rooms.map(room=>room.name).join('、')+'的照片分析示例。',counts:[riskCount,highlightCount,pendingCount]};
  }
  const photos=Array.isArray(report.photos)?report.photos:[];
  const findings=Array.isArray(report.observations)?report.observations.filter(Boolean):[];
@@ -872,16 +883,11 @@ function paModel(report){
   room.highlights.push(['check',item.title||'照片可见信息',item.text||'']);
  });
  for(const room of rooms.values())room.summary=room.risks[0]?.[1]||room.limits[0]?.[1]||room.features[0]||'查看照片及该空间的分析详情。';
- return {rooms:[...rooms.values()],score:paScore(report.overallScore),summary:report.summary||'查看照片线索与各空间分析。',counts:[findings.filter(item=>item.type==='risk').length,visible.length,verificationObservations(report).length]};
+ return {rooms:[...rooms.values()],score:paScore(report.overallScore),summary:report.summary||'查看照片线索与各空间分析。',counts:[findings.filter(item=>item.type==='risk').length,visible.length,countPending(report)]};
 }
 
 function paVisitItems(report,rooms){
- return report.demo
-  ? rooms.flatMap(room=>room.risks.filter(item=>item[3]).map(item=>[room.name+' · '+item[1],item[3]]))
-  : verificationObservations(report).filter(item=>item.advice).map(item=>{
-     const photo=report.photos?.[item.photoIndex];
-     return [(photo?.room||'未分类')+' · '+(item.title||'待现场核实'),item.advice];
-    }).slice(0,2);
+ return pendingVisitItems(report,rooms);
 }
 
 function getVisitChecks(report){
@@ -1316,7 +1322,8 @@ function photoLimitation(report,observation,photos){
 }
 
 function photoReport(report){
- const observations=verificationObservations(report);
+ const observations=verificationObservations(report).filter(item=>typeof item?.advice==='string'&&item.advice.trim().length>0);
+ const pendingCount=countPending(report);
  const limitations=Array.isArray(report.limitations)?report.limitations.filter(Boolean):[];
  const photos=Array.isArray(report.photos)?report.photos:[];
  const visible=Array.isArray(report.visible)?report.visible:[];
@@ -1324,11 +1331,11 @@ function photoReport(report){
  const otherPhotos=photos.flatMap((photo,index)=>related.has(index)||!photo?.dataUrl?[]:[reportPhotoButton(photo,index)]);
  return `
   <div class="pr-title"><div>${report.demo?'<span class="pr-kicker">示例报告</span>':''}<h1>${escapeHtml(report.demo?(report.sampleRooms?'房屋照片分析':'客厅照片分析'):report.title||'照片分析报告')}</h1></div><div id="save-state" aria-live="polite">${photoSaveMarkup(report)}</div></div>
-  ${scorePanel(report,photos.length,observations.length)}
+  ${scorePanel(report,photos.length,pendingCount)}
   ${photoLocationCard(report)}
   ${spatialSection(report)}
   ${!report.demo&&report.summary?`<p class="pr-phenomenon">${escapeHtml(report.summary)}</p>`:''}
-  <div class="pr-section-title"><h2>现场核实清单</h2><span>${observations.length} 项</span></div>
+  <div class="pr-section-title"><h2>现场核实清单</h2><span>${pendingCount} 项</span></div>
   ${observations.length?observations.map((observation,index)=>photoIssue(report,observation,index,photos)).join(''):'<p class="pr-empty">本次照片未识别到明确待核实项。</p>'}
   ${limitations.length?`<div class="pr-section-title"><h2>照片限制</h2><span>${limitations.length} 项</span></div>${limitations.map(observation=>photoLimitation(report,observation,photos)).join('')}`:''}
   ${otherPhotos.length?`<details class="pr-other"><summary><span>其他分析照片 <small>${otherPhotos.length} 张</small></span>${communityChevron}</summary><div class="pr-gallery">${otherPhotos.join('')}</div></details>`:''}
@@ -1456,9 +1463,22 @@ function assistantPage(){
 
 function makeHomeExample(example){return {id:example.id,createdAt:example.date+'T12:00:00+08:00',type:'photo',demo:true,title:example.title,sampleRooms:example.rooms,homeExample:example};}
 async function toggleFavorite(id){const report=state.records.find(r=>r.id===id)||(state.report?.id===id?state.report:null)||homeExamples.filter(e=>e.id===id).map(makeHomeExample)[0];if(!report)return;const next={...report,favorite:!report.favorite};try{await storage('readwrite',store=>store.put(next));state.records=state.records.filter(r=>r.id!==id).concat(next);if(state.report?.id===id)state.report=next;state.saveStates.set(id,'saved');const y=window.scrollY;render();window.scrollTo(0,y);toast(next.favorite?'已加入收藏':'已取消收藏');}catch{toast('收藏未保存，请检查浏览器存储后重试');}}
-function recordsPage(){const examples=!state.records.length&&!state.recordsLoading&&!state.recordError;const source=examples?homeExamples.map(makeHomeExample):state.records;const items=filterRecords(source,state.filter==='favorites',state.recordType).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
- return `<div class="page-intro"><h1 lang="en">My <em>Visits.</em></h1><p>保存房源照片与观察记录，方便下次查看。</p></div><div class="filters" role="group" aria-label="记录筛选">${[['all','全部记录'],['favorites','我的收藏']].map(([v,t])=>`<button aria-pressed="${state.filter===v}" data-filter="${v}">${t}<small>${v==='all'?source.length:source.filter(r=>r.favorite).length}</small></button>`).join('')}</div><div class="record-types">${[['all','全部类型'],['photo','照片分析'],['community','小区查询']].map(([v,t])=>`<button data-record-type="${v}" class="${state.recordType===v?'selected':''}">${t}</button>`).join('')}</div>
- ${state.recordsLoading?'<div class="progress" role="status">正在读取记录…</div>':state.recordError?`<div class="error" role="alert">${state.recordError}<button data-action="reload-records">重试</button></div>`:items.length?`<div class="visit-list">${items.map(r=>{const image=r.homeExample?.image||r.photos?.[0]?.dataUrl;return `<article class="visit-card"><div class="visit-photo">${image?`<img src="${escapeHtml(image)}" alt="${escapeHtml(r.title)}">`:`<span class="visit-placeholder">${icon('house')}</span>`}<span class="photo-label">${r.demo?'Sample Report':r.type==='photo'?'Photo Report':'Community Record'}</span><button class="circle ${r.favorite?'saved':''}" data-favorite="${escapeHtml(r.id)}" aria-label="${r.favorite?'取消收藏':'收藏'}${escapeHtml(r.title)}">${icon('heart')}</button></div><div class="visit-bottom"><button class="visit-info" ${examples?`data-home-example="${r.id}"`:`data-open-record="${escapeHtml(r.id)}"`}><strong>${escapeHtml(r.title)}</strong><small>${r.demo?'预设示例':formatTime(r.createdAt)}</small></button>${!examples?`<button class="icon-button record-delete" data-delete="${escapeHtml(r.id)}" aria-label="删除${escapeHtml(r.title)}">${icon('trash')}</button>`:icon('arrow')}</div></article>`}).join('')}</div>`:`<div class="empty"><h2>${state.filter==='favorites'?'暂无符合条件的收藏':'暂无这类记录'}</h2><p>${state.filter==='favorites'?'在报告或记录卡片上点爱心，加入收藏。':'分析照片或查询小区后，报告会保存在本机。'}</p><button class="btn" data-filter="all">查看全部记录</button></div>`}<p class="footer-note">${examples?'预设示例 · 不对应真实房源':'报告与收藏仅保存在本机浏览器'}</p>`;
+function renderVisitCard(r,isPreset){
+ const image=r.homeExample?.image||r.photos?.[0]?.dataUrl;
+ return `<article class="visit-card"><div class="visit-photo">${image?`<img src="${escapeHtml(image)}" alt="${escapeHtml(r.title)}">`:`<span class="visit-placeholder">${icon('house')}</span>`}<span class="photo-label">${r.demo?'Sample Report':r.type==='photo'?'Photo Report':'Community Record'}</span><button class="circle ${r.favorite?'saved':''}" data-favorite="${escapeHtml(r.id)}" aria-label="${r.favorite?'取消收藏':'收藏'}${escapeHtml(r.title)}">${icon('heart')}</button></div><div class="visit-bottom"><button class="visit-info" ${isPreset?`data-home-example="${escapeHtml(r.id)}"`:`data-open-record="${escapeHtml(r.id)}"`}><strong>${escapeHtml(r.title)}</strong><small>${r.demo?'预设示例':formatTime(r.createdAt)}</small></button>${!isPreset?`<button class="icon-button record-delete" data-delete="${escapeHtml(r.id)}" aria-label="删除${escapeHtml(r.title)}">${icon('trash')}</button>`:icon('arrow')}</div></article>`;
+}
+function recordsPage(){
+ const {realRecords,examples}=partitionRecordsWithExamples(state.records,homeExamples.map(makeHomeExample));
+ const allCombined=[...realRecords,...examples];
+ const realItems=filterRecords(realRecords,state.filter==='favorites',state.recordType).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const exampleItems=filterRecords(examples,state.filter==='favorites',state.recordType).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const hasAny=realItems.length>0||exampleItems.length>0;
+ const sections=[
+  realItems.length?`<div class="visit-list" aria-label="真实看房记录">${realItems.map(r=>renderVisitCard(r,false)).join('')}</div>`:'',
+  exampleItems.length?`${realItems.length?'<div class="section-title"><h2>预设示例</h2></div>':''}<div class="visit-list" aria-label="预设示例">${exampleItems.map(r=>renderVisitCard(r,true)).join('')}</div>`:''
+ ].filter(Boolean).join('');
+ return `<div class="page-intro"><h1 lang="en">My <em>Visits.</em></h1><p>保存房源照片与观察记录，方便下次查看。</p></div><div class="filters" role="group" aria-label="记录筛选">${[['all','全部记录'],['favorites','我的收藏']].map(([v,t])=>`<button aria-pressed="${state.filter===v}" data-filter="${v}">${t}<small>${v==='all'?allCombined.length:allCombined.filter(r=>r.favorite).length}</small></button>`).join('')}</div><div class="record-types">${[['all','全部类型'],['photo','照片分析'],['community','小区查询']].map(([v,t])=>`<button data-record-type="${v}" class="${state.recordType===v?'selected':''}">${t}</button>`).join('')}</div>
+ ${state.recordsLoading?'<div class="progress" role="status">正在读取记录…</div>':state.recordError?`<div class="error" role="alert">${state.recordError}<button data-action="reload-records">重试</button></div>`:hasAny?sections:`<div class="empty"><h2>${state.filter==='favorites'?'暂无符合条件的收藏':'暂无这类记录'}</h2><p>${state.filter==='favorites'?'在报告或记录卡片上点爱心，加入收藏。':'分析照片或查询小区后，报告会保存在本机。'}</p><button class="btn" data-filter="all">查看全部记录</button></div>`}<p class="footer-note">${realRecords.length?'真实记录与收藏仅保存在本机浏览器 · 预设示例不对应真实房源':'预设示例 · 不对应真实房源，收藏仅保存在本机浏览器'}</p>`;
 }
 async function deleteRecord(id){const report=state.records.find(r=>r.id===id);if(!report||state.deleting?.has(id))return;state.deleting??=new Set();state.deleting.add(id);try{await storage('readwrite',store=>store.delete(id));state.records=state.records.filter(r=>r.id!==id);state.saveStates.delete(id);if(state.page==='records')render();const restore=async()=>{try{await storage('readwrite',store=>store.put(report));state.records=state.records.filter(r=>r.id!==id);state.records.push(report);state.saveStates.set(id,'saved');if(state.page==='records')render();toast('报告已恢复');}catch{toast('恢复失败，请检查存储后重试',restore,'重试恢复');}};toast('已删除「'+report.title+'」',restore);}catch{toast('删除失败，报告已保留，请重试');}finally{state.deleting.delete(id);}}
 function openViewer(src,title){zoom=1;$('viewer-image').src=src;$('viewer-image').alt=title;$('viewer-title').textContent=title;updateZoom();$('viewer').showModal();}
