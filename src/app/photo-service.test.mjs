@@ -1,12 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, stripConflictingLeadingRoom } from "./photo-service.ts";
+import { buildReport, resolvePhotoApiUrl, stripConflictingLeadingRoom } from "./photo-service.ts";
 import { verificationObservations } from "./verification.ts";
 import { normalizeObservations, SAFE_UNKNOWN_REASON } from "../photo/validate.ts";
 
 const photos = [{ id: "p1", name: "客厅照片", room: "客厅" }];
 const result = (observations) => ({ schema_version: 1, observations });
 const row = (category, state, evidence) => ({ photoId: "p1", category, state, evidence });
+
+test("照片 API 地址：本机同源与线上 Worker 基地址", () => {
+  assert.equal(resolvePhotoApiUrl(""), "/api/photo-observations");
+  assert.equal(resolvePhotoApiUrl("  "), "/api/photo-observations");
+  assert.equal(resolvePhotoApiUrl("https://photo.example.com/"), "https://photo.example.com/api/photo-observations");
+  assert.equal(resolvePhotoApiUrl("https://photo.example.com/base"), "https://photo.example.com/base/api/photo-observations");
+});
 
 test("纯遮挡：详情保留位置和现象，待核实为 0 且没有现场建议", () => {
   const report = buildReport(photos, result([

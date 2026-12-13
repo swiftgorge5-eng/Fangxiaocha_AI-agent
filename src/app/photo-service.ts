@@ -101,6 +101,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
   INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
   PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
+  RATE_LIMITED: "今天的线上分析次数已用完，请明天再试，或先查看示例报告。",
 };
 
 async function responseError(response: Response): Promise<Error> {
@@ -313,9 +314,18 @@ export interface HomeSafePhotoService {
   resolveRooms: typeof resolvePhotoRooms;
 }
 
+/** 线上 Worker/Vercel 基地址；空字符串表示走本机同源 Vite 接口。 */
+export function resolvePhotoApiUrl(base?: string): string {
+  const trimmed = String(base ?? "").trim().replace(/\/+$/u, "");
+  return trimmed ? `${trimmed}/api/photo-observations` : "/api/photo-observations";
+}
+
+const photoApiBase = String(import.meta.env?.VITE_PHOTO_API_BASE ?? "").trim();
+const photoApiUrl = resolvePhotoApiUrl(photoApiBase);
+
 export function installPhotoService(): HomeSafePhotoService {
   const service: HomeSafePhotoService = {
-    label: "DeepSeek（deepseek-flash，由开发者本机配置）",
+    label: photoApiBase ? "DeepSeek（线上代理，服务端托管 Key）" : "DeepSeek（deepseek-flash，由开发者本机配置）",
     resolveRooms: resolvePhotoRooms,
     async run({ photos, signal }) {
       const prepared = photos.map(toPrepared);
@@ -325,10 +335,10 @@ export function installPhotoService(): HomeSafePhotoService {
 
       let response: Response;
       try {
-        response = await fetch("/api/photo-observations", {
+        response = await fetch(photoApiUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
+          credentials: photoApiBase ? "omit" : "same-origin",
           redirect: "error",
           cache: "no-store",
           referrerPolicy: "no-referrer",
@@ -337,7 +347,9 @@ export function installPhotoService(): HomeSafePhotoService {
         });
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") throw error;
-        throw new Error("本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
+        throw new Error(photoApiBase
+          ? "线上照片分析服务不可用，请检查网络后重试。"
+          : "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
       }
       if (!response.ok) throw await responseError(response);
 

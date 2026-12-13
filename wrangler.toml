@@ -1,0 +1,16 @@
+name = "fangxiaocha-photo-api"
+main = "worker/photo-api.mjs"
+compatibility_date = "2026-12-01"
+
+# 生产前把 ALLOWED_ORIGINS 改成真实站点域名（逗号分隔）。
+[vars]
+ALLOWED_ORIGINS = "https://your-domain.example"
+PHOTO_RATE_LIMIT = "5"
+
+# DEEPSEEK_API_KEY 不要写在这里：
+#   npx wrangler secret put DEEPSEEK_API_KEY
+#
+# 可选：把限流计数放到 KV，Worker 重启后仍保留。
+# [[kv_namespaces]]
+# binding = "PHOTO_RATE_KV"
+# id = "你的 KV namespace id"
