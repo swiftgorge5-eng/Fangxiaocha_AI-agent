@@ -53,6 +53,21 @@ function looksLikeAddress(text) {
   return /(弄|号|路|街|巷|室|栋|幢|座|层|楼|期|区)/u.test(text);
 }
 
+function extractAddressCandidates(text) {
+  const value = String(text ?? "");
+  const found = new Set();
+  const add = (item) => {
+    const trimmed = String(item ?? "").trim();
+    if (trimmed.length >= 2 && trimmed.length <= 60 && /(弄|号|路|街|道|巷)/u.test(trimmed)) found.add(trimmed);
+  };
+  for (const match of value.matchAll(/[（(]([^）)]{2,40})[）)]/gu)) add(match[1]);
+  for (const match of value.matchAll(/(?:地址|位于|坐落于)[：:\s]*([^；;。]{2,40})/gu)) add(match[1]);
+  for (const match of value.matchAll(/([\u4e00-\u9fa5A-Za-z0-9]{2,24}(?:路|街|道|巷)[^；;，,。]{0,24}(?:\d+弄|\d+号|\d+-\d+号)?)/gu)) {
+    add(match[1]);
+  }
+  return [...found];
+}
+
 const GENERIC_SUFFIX_RE = /(小区|花园|花苑|新苑|家园|佳苑|雅苑|豪庭|豪园|公寓|大厦|大楼|新村|山庄|别墅|广场|中心|名邸|公馆|苑|园)$/u;
 const PHASE_SUFFIX_RE = /(?:[0-9一二三四五六七八九十百零]+期)$/u;
 
@@ -86,6 +101,7 @@ function mergeRecordIntoCommunity(community, record) {
     if (/期/u.test(extra)) community.phase = extra;
   }
   if (record.address) addUnique(community.addresses, record.address);
+  for (const candidate of extractAddressCandidates(record.affected_scope)) addUnique(community.addresses, candidate);
   for (const alias of deriveAliases(community.name)) addUnique(community.aliases, alias);
   for (const alias of deriveAliases(rawName)) addUnique(community.aliases, alias);
   community.aliases = community.aliases.filter((item) => item !== community.name);
@@ -369,6 +385,20 @@ export function buildKnowledge({
     "## 来源类型",
     "",
     ...Object.entries(sourceTypes).sort((a, b) => b[1] - a[1]).map(([key, count]) => `- ${key}：${count}`),
+    "",
+    "## 缺地址社区 Top 20",
+    "",
+    ...communityPayload
+      .filter((item) => item.addresses.length === 0)
+      .slice(0, 20)
+      .map((item) => `- ${item.name}（${item.district}）：${item.recordCount} 条记录`),
+    "",
+    "## 缺坐标社区 Top 20",
+    "",
+    ...communityPayload
+      .filter((item) => !item.recordIds.some((id) => coordsRecords[id]?.status === "resolved"))
+      .slice(0, 20)
+      .map((item) => `- ${item.name}（${item.district}）：${item.recordCount} 条记录`),
     "",
     "## 年份",
     "",
