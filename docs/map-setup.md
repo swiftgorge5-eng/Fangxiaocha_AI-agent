@@ -6,7 +6,7 @@
 2. 完成**实名认证**（个人或企业）：https://console.amap.com/dev/user/permission
    - 未认证无法创建 Key。
 3. 进入「应用管理 → 我的应用」：https://console.amap.com/dev/key/app
-   - 点「创建新应用」，填应用名（例如 `antochuanchuan`）、类型选「出行」或「生活服务」。
+   - 点「创建新应用」，填应用名（例如 `antichuanchuan`）、类型选「出行」或「生活服务」。
 4. 在该应用下点「添加 Key」：
    - **Key 名称**：随便填，例如 `web-jsapi`
    - **服务平台**：必须选 **Web端(JS API)**，不要选 Web服务 / Android / iOS

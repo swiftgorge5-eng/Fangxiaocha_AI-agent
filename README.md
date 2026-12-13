@@ -1,4 +1,4 @@
-# 房小查（antochuanchuan）
+# 房小查（antichuanchuan）
 
 **localhost 团队配置模型服务的租房看房辅助网页：照片分析 + 小区历史问题查询 + 地图定位选点。**
 

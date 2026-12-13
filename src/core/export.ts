@@ -4,7 +4,7 @@ import { text, validateDataArray, validateDataObject, validateEvidence, validate
 import type { FinalReport, RiskAssessment } from "./types.internal.ts";
 
 /** Fixed basename: never derive a download path/name from user input or report text. */
-export const REPORT_FILENAME = "antochuanchuan-report.json";
+export const REPORT_FILENAME = "antichuanchuan-report.json";
 const URL_REVOKE_DELAY_MS = 1000;
 
 function validatedReport(value: unknown): FinalReport {

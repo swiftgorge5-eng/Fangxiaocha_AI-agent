@@ -93,7 +93,7 @@ serializeReport(report: FinalReport): string 为纯函数，输出格式化 JSON
 
 只投影规范字段，保留 null、false、sourceType 和合法的地点信息。不接收 Key/照片参数，也不读取任何全局 Key。普通短文本是否秘密无法靠类型或关键词完整判定；调用方不得将凭据放入合法的说明字段。D3 对本次已知 Key 和原图 Base64 还有额外回显检查。
 
-下载名固定为 antochuanchuan-report.json，不使用用户照片名称、小区、地址或任意路径。辅助函数创建短期 Blob URL，点击后移除临时 anchor，并在 1 秒后尽力 revoke；创建/点击失败立即回收，计时器创建失败则立即回收。该延迟需 F 在真实浏览器，尤其 Safari/移动端，验证是否足够；系统或浏览器仍可阻止下载。URL 回收并不撤销已经保存的本地文件。
+下载名固定为 antichuanchuan-report.json，不使用用户照片名称、小区、地址或任意路径。辅助函数创建短期 Blob URL，点击后移除临时 anchor，并在 1 秒后尽力 revoke；创建/点击失败立即回收，计时器创建失败则立即回收。该延迟需 F 在真实浏览器，尤其 Safari/移动端，验证是否足够；系统或浏览器仍可阻止下载。URL 回收并不撤销已经保存的本地文件。
 
 导出文件可能包含城市、小区、addressHint 和 B/C 文本，**不是完全匿名文件**。E 应在下载前说明文件的隐私属性和分享风险，不应默认导出或自动上传；导出文件由用户自行保管。没有服务器传输和 localStorage/sessionStorage/IndexedDB 写入。
 

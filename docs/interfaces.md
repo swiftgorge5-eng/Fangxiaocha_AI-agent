@@ -1,4 +1,4 @@
-# antochuanchuan · v1 模块交接接口
+# antichuanchuan · v1 模块交接接口
 
 > 只供 B–F 五个模块共同遵守。A 为项目负责人、负责接口评审与合并，不单独占一个 Issue。
 >
