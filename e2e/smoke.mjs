@@ -294,10 +294,13 @@ try {
   const report393 = await evalJs(`
     const captions = [...document.querySelectorAll('.pa-gallery-caption, .photo-label')].map(el => {
       const r = el.getBoundingClientRect();
-      return { cls: el.className, left: Math.round(r.left), sw: el.scrollWidth, cw: el.clientWidth, txt: el.textContent.trim().slice(0, 24) };
+      const cs = getComputedStyle(el);
+      return { cls: el.className, left: Math.round(r.left), padLeft: parseFloat(cs.paddingLeft) || 0, sw: el.scrollWidth, cw: el.clientWidth, txt: el.textContent.trim().slice(0, 24) };
     });
     return { innerWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, captions };
   `);
+  const galleryCap393 = report393.captions.find((c) => c.cls.includes("pa-gallery-caption"));
+  assert.ok(galleryCap393 && galleryCap393.padLeft >= 12, `图下说明需保留左侧内边距避开圆角裁切: ${JSON.stringify(galleryCap393)}`);
   report.layoutCheck393x852.uploadedReport = report393;
   report.cases.push({ id: 7, name: "报告照片下方文字不左侧裁切", pass: true, detail: { captions390: c8Detail.captions, captions393: report393.captions }, screenshot: await shot("07-report-caption-393x852.png") });
 

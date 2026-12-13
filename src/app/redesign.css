@@ -133,6 +133,7 @@
 .report-cover .pa-gallery-thumbs{margin:0;padding:8px;gap:6px;background:var(--page)}
 .report-cover .photo-label{position:absolute;top:12px;left:12px;font-size:10px}
 .report-cover .pa-gallery{padding:0;border:0;border-radius:24px;background:transparent}
+.report-cover .pa-gallery-caption{padding:0 16px 12px}
 .report-cover.single-photo .pa-gallery-foot{display:none}
 .app.pa-view .top.pa-header{background:var(--page);border:0;box-shadow:none}
 .pa-gallery-badge{background:#1b1d21b3;color:#fff}
