@@ -12,7 +12,7 @@ import { runSampleRoom } from './sample-room.ts';
 import { REPORT_RULES } from '../core/report-rules.ts';
 import { toSafeError } from '../core/errors.ts';
 import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
-import { synthesize } from '../agent/synthesize.ts';
+import { buildReportSynthesis, renderSynthesisCard } from './report-synthesis.ts';
 // Replace this adapter with the team's photo service. Inputs remain local until run() is called.
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
@@ -1286,48 +1286,16 @@ window.addEventListener('popstate',event=>{
  paRoute.other=false;
 });
 
-function synthesisHistoryRecord(item){
- return {
-  title:item.entity_name||item.title||'',
-  issue_summary:item.issue_summary||item.overview||'',
-  record_date:item.record_date||item.published_at||'',
-  tags:Array.isArray(item.tags)?item.tags:[],
-  source_name:item.source_name||'',
-  source_url:item.source_url||''
- };
-}
 function synthesisForReport(report){
  if(!report)return null;
  if(report.synthesis)return report.synthesis;
- const photoObservations=(report.observations||[]).filter(item=>item&&item.advice).map(item=>({title:item.title,phenomenon:item.phenomenon,advice:item.advice}));
- const photoLimitations=(report.limitations||[]).map(item=>({title:item.title,phenomenon:item.phenomenon,limitation:item.limitation}));
- let historyRecords=[];
- if(report.type==='community'){
-  historyRecords=(report.items||[]).map(synthesisHistoryRecord);
- }else if(report.communityLabel){
-  historyRecords=corpus
-   .filter(record=>record.entity_name===report.communityLabel||(record.entity_aliases||[]).includes(report.communityLabel))
-   .slice(0,3)
-   .map(synthesisHistoryRecord);
- }
- const synthesis=synthesize({
-  photoObservations,
-  photoLimitations,
-  history:{communityName:report.communityLabel||report.name||'',records:historyRecords},
-  listingText:report.listingText||''
- });
- report.synthesis=synthesis;
- return synthesis;
+ const result=buildReportSynthesis(report,corpus);
+ report.synthesis=result;
+ return result;
 }
 function synthesisCard(report){
  const result=synthesisForReport(report);
- if(!result)return '';
- const labels={high:'优先核实',medium:'建议核实',low:'了解'};
- const priorities=result.priorities.map(item=>`<li class="synthesis-priority synthesis-${item.severity}"><span class="synthesis-badge">${labels[item.severity]}</span><strong>${escapeHtml(item.title)}</strong>${item.reason?`<p>${escapeHtml(item.reason)}</p>`:''}<p class="synthesis-action">${escapeHtml(item.action)}</p></li>`).join('');
- const questions=result.questions.length?`<div class="synthesis-block"><h3>要问中介/房东</h3><ul>${result.questions.map(item=>`<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`:'';
- const missing=result.missingEvidence.length?`<div class="synthesis-block"><h3>还缺什么</h3><ul>${result.missingEvidence.map(item=>`<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`:'';
- if(!priorities&&!questions&&!missing)return '';
- return `<section class="pa-report-section synthesis-card"><div class="pa-title-row"><h2 class="pa-section-title">综合研判</h2><span class="pa-hint">规则版 · 历史/周边只作线索</span></div><p class="synthesis-summary">${escapeHtml(result.summary)}</p>${priorities?`<ol class="synthesis-list">${priorities}</ol>`:''}${questions}${missing}</section>`;
+ return result?renderSynthesisCard(result,escapeHtml):'';
 }
 function reportPage(report){
  return report.type==='community'?communityReport(report):paRoute.view==='full'?photoReport(paFullReportData(report)):paPage(report);
