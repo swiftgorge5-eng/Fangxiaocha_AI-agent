@@ -22,6 +22,8 @@
     "pinyin:build": "node tools/search/build-pinyin.mjs",
     "kb:build": "node scripts/build-knowledge.mjs",
     "kb:bench": "node scripts/bench-search.mjs",
+    "eval": "node eval/run.mjs",
+    "eval:build": "node eval/build-cases.mjs",
     "worker:dev": "wrangler dev worker/photo-api.mjs",
     "worker:deploy": "wrangler deploy",
     "perf": "node tools/perf/bench.mjs",

@@ -1,0 +1,1439 @@
+{
+  "schema": "fangxiaocha-eval-cases/v1",
+  "note": "text-only fixtures: 社区名来自真实知识库，照片/挂牌文案为合成模板，不含真实照片，不调用模型",
+  "cases": [
+    {
+      "id": "case-01",
+      "community": "淞南五村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "淞南五村 · 潮湿、水渍或霉斑",
+        "phenomenon": "窗台下沿与墙脚可见浅褐色水渍，边缘有起皮",
+        "advice": "到现场摸墙面是否返潮，查看窗框密封，并询问近一年是否漏水或维修"
+      },
+      "history": {
+        "communityName": "淞南五村",
+        "records": [
+          {
+            "title": "淞南五村（西块）",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "淞南五村",
+        "records": [
+          {
+            "communityName": "淞南五村",
+            "title": "周边 渗漏 记录",
+            "distanceM": 300,
+            "tags": [
+              "渗漏",
+              "水渍"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "moisture",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-02",
+      "community": "贝越佳园",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "贝越佳园 · 隔断、拼接或加建",
+        "phenomenon": "客厅与卧室之间新增一道轻质隔墙，门套收边不连续",
+        "advice": "对照户型图确认是否为后期加建，向物业核实墙体改动与承重情况"
+      },
+      "history": {
+        "communityName": "贝越佳园",
+        "records": [
+          {
+            "title": "贝越佳园（南）",
+            "issue_summary": "公开材料将该点位列入住宅小区雨污混接改造范围。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接"
+            ],
+            "source_name": "张江镇",
+            "source_url": "https://www.pudong.gov.cn/14514.gkml_ywl_cxjsgl/20220808/709480/33b78ad3e2184e58acdf1e87bd8a58a5.pdf"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "partition",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-03",
+      "community": "川杨新苑二期",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "川杨新苑二期 · 装修或翻新痕迹",
+        "phenomenon": "门套下沿与踢脚线有新补漆，颜色与相邻墙面略有差异",
+        "advice": "询问装修完成时间、施工范围与是否做过环保检测"
+      },
+      "history": {
+        "communityName": "川杨新苑二期",
+        "records": [
+          {
+            "title": "川杨新苑二期 （顺和路 60 弄）",
+            "issue_summary": "公开材料将该点位列入住宅小区雨污混接改造范围。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接"
+            ],
+            "source_name": "张江镇",
+            "source_url": "https://www.pudong.gov.cn/14514.gkml_ywl_cxjsgl/20220808/709480/33b78ad3e2184e58acdf1e87bd8a58a5.pdf"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "川杨新苑二期",
+        "records": [
+          {
+            "communityName": "川杨新苑二期",
+            "title": "周边 翻新 记录",
+            "distanceM": 300,
+            "tags": [
+              "翻新",
+              "装修"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "renovation",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-04",
+      "community": "川杨新苑一期",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "川杨新苑一期 · 自然采光线索",
+        "phenomenon": "窗边较亮，但窗外有相邻楼体遮挡，画面看不到全天光线变化",
+        "advice": "在不同时段再看一次，结合朝向、楼层与窗外遮挡判断"
+      },
+      "history": {
+        "communityName": "川杨新苑一期",
+        "records": [
+          {
+            "title": "川杨新苑一期 （中科路 2166 弄）",
+            "issue_summary": "公开材料将该点位列入住宅小区雨污混接改造范围。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接"
+            ],
+            "source_name": "张江镇",
+            "source_url": "https://www.pudong.gov.cn/14514.gkml_ywl_cxjsgl/20220808/709480/33b78ad3e2184e58acdf1e87bd8a58a5.pdf"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "daylight",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-05",
+      "community": "东门路500弄",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "东门路500弄 · 排水与地漏",
+        "phenomenon": "卫生间地漏周边有深色水痕，坡度看不清",
+        "advice": "现场放水检查地漏排水速度与积水情况"
+      },
+      "history": {
+        "communityName": "东门路500弄",
+        "records": [
+          {
+            "title": "东门路500弄（10-15号）",
+            "issue_summary": "属地公开请示记载对住宅小区排水情况开展排摸，本点位列入雨污混接改造清单。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接",
+              "历史项目"
+            ],
+            "source_name": "上海市浦东新区惠南镇人民政府",
+            "source_url": "https://www.pudong.gov.cn/zwgk/14528.gkml_ywl_cxjsgl/2022/286/29537/ae42fa01f4884dafa6218fcf123def0d.pdf"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "东门路500弄",
+        "records": [
+          {
+            "communityName": "东门路500弄",
+            "title": "周边 排水 记录",
+            "distanceM": 300,
+            "tags": [
+              "排水"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "drainage",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-06",
+      "community": "供销三村",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "供销三村 · 消防与通道",
+        "phenomenon": "入户门外公共走道堆放杂物，烟感位置看不清",
+        "advice": "向物业核实消防通道与烟感维护情况"
+      },
+      "history": {
+        "communityName": "供销三村",
+        "records": [
+          {
+            "title": "供销三村（1-6号）",
+            "issue_summary": "属地公开请示记载对住宅小区排水情况开展排摸，本点位列入雨污混接改造清单。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接",
+              "历史项目"
+            ],
+            "source_name": "上海市浦东新区惠南镇人民政府",
+            "source_url": "https://www.pudong.gov.cn/zwgk/14528.gkml_ywl_cxjsgl/2022/286/29537/ae42fa01f4884dafa6218fcf123def0d.pdf"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "fire",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-07",
+      "community": "横沔江路256弄、258弄",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "横沔江路256弄、258弄 · 潮湿、水渍或霉斑",
+        "phenomenon": "窗台下沿与墙脚可见浅褐色水渍，边缘有起皮",
+        "advice": "到现场摸墙面是否返潮，查看窗框密封，并询问近一年是否漏水或维修"
+      },
+      "history": {
+        "communityName": "横沔江路256弄、258弄",
+        "records": [
+          {
+            "title": "横沔江路 256 弄、 258 弄（横沔江路 256 弄）",
+            "issue_summary": "公开材料将该点位列入住宅小区雨污混接改造范围。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接"
+            ],
+            "source_name": "张江镇",
+            "source_url": "https://www.pudong.gov.cn/14514.gkml_ywl_cxjsgl/20220808/709480/33b78ad3e2184e58acdf1e87bd8a58a5.pdf"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "横沔江路256弄、258弄",
+        "records": [
+          {
+            "communityName": "横沔江路256弄、258弄",
+            "title": "周边 渗漏 记录",
+            "distanceM": 300,
+            "tags": [
+              "渗漏",
+              "水渍"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "moisture",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-08",
+      "community": "金汇广场",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "金汇广场 · 隔断、拼接或加建",
+        "phenomenon": "客厅与卧室之间新增一道轻质隔墙，门套收边不连续",
+        "advice": "对照户型图确认是否为后期加建，向物业核实墙体改动与承重情况"
+      },
+      "history": {
+        "communityName": "金汇广场",
+        "records": [
+          {
+            "title": "金汇广场（二期）",
+            "issue_summary": "属地公开请示记载对住宅小区排水情况开展排摸，本点位列入雨污混接改造清单。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接",
+              "历史项目"
+            ],
+            "source_name": "上海市浦东新区惠南镇人民政府",
+            "source_url": "https://www.pudong.gov.cn/zwgk/14528.gkml_ywl_cxjsgl/2022/286/29537/ae42fa01f4884dafa6218fcf123def0d.pdf"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "partition",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-09",
+      "community": "南粮新村",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "南粮新村 · 装修或翻新痕迹",
+        "phenomenon": "门套下沿与踢脚线有新补漆，颜色与相邻墙面略有差异",
+        "advice": "询问装修完成时间、施工范围与是否做过环保检测"
+      },
+      "history": {
+        "communityName": "南粮新村",
+        "records": [
+          {
+            "title": "南粮新村（1-2号）",
+            "issue_summary": "属地公开请示记载对住宅小区排水情况开展排摸，本点位列入雨污混接改造清单。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接",
+              "历史项目"
+            ],
+            "source_name": "上海市浦东新区惠南镇人民政府",
+            "source_url": "https://www.pudong.gov.cn/zwgk/14528.gkml_ywl_cxjsgl/2022/286/29537/ae42fa01f4884dafa6218fcf123def0d.pdf"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "南粮新村",
+        "records": [
+          {
+            "communityName": "南粮新村",
+            "title": "周边 翻新 记录",
+            "distanceM": 300,
+            "tags": [
+              "翻新",
+              "装修"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "renovation",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-10",
+      "community": "孙桥联建小区",
+      "district": "浦东新区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "孙桥联建小区 · 自然采光线索",
+        "phenomenon": "窗边较亮，但窗外有相邻楼体遮挡，画面看不到全天光线变化",
+        "advice": "在不同时段再看一次，结合朝向、楼层与窗外遮挡判断"
+      },
+      "history": {
+        "communityName": "孙桥联建小区",
+        "records": [
+          {
+            "title": "孙桥联建小区 （联合大楼）",
+            "issue_summary": "公开材料将该点位列入住宅小区雨污混接改造范围。",
+            "record_date": "",
+            "tags": [
+              "排水整治",
+              "雨污混接"
+            ],
+            "source_name": "张江镇",
+            "source_url": "https://www.pudong.gov.cn/14514.gkml_ywl_cxjsgl/20220808/709480/33b78ad3e2184e58acdf1e87bd8a58a5.pdf"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "daylight",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-11",
+      "community": "爱迪苑",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "爱迪苑 · 排水与地漏",
+        "phenomenon": "卫生间地漏周边有深色水痕，坡度看不清",
+        "advice": "现场放水检查地漏排水速度与积水情况"
+      },
+      "history": {
+        "communityName": "爱迪苑",
+        "records": [
+          {
+            "title": "爱迪苑",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "爱迪苑",
+        "records": [
+          {
+            "communityName": "爱迪苑",
+            "title": "周边 排水 记录",
+            "distanceM": 300,
+            "tags": [
+              "排水"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "drainage",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-12",
+      "community": "爱建顾园",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "爱建顾园 · 消防与通道",
+        "phenomenon": "入户门外公共走道堆放杂物，烟感位置看不清",
+        "advice": "向物业核实消防通道与烟感维护情况"
+      },
+      "history": {
+        "communityName": "爱建顾园",
+        "records": [
+          {
+            "title": "爱建顾园",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "fire",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-13",
+      "community": "宝宸怡景园",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝宸怡景园 · 潮湿、水渍或霉斑",
+        "phenomenon": "窗台下沿与墙脚可见浅褐色水渍，边缘有起皮",
+        "advice": "到现场摸墙面是否返潮，查看窗框密封，并询问近一年是否漏水或维修"
+      },
+      "history": {
+        "communityName": "宝宸怡景园",
+        "records": [
+          {
+            "title": "宝宸怡景园",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝宸怡景园",
+        "records": [
+          {
+            "communityName": "宝宸怡景园",
+            "title": "周边 渗漏 记录",
+            "distanceM": 300,
+            "tags": [
+              "渗漏",
+              "水渍"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "moisture",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-14",
+      "community": "宝宸怡秀园",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝宸怡秀园 · 隔断、拼接或加建",
+        "phenomenon": "客厅与卧室之间新增一道轻质隔墙，门套收边不连续",
+        "advice": "对照户型图确认是否为后期加建，向物业核实墙体改动与承重情况"
+      },
+      "history": {
+        "communityName": "宝宸怡秀园",
+        "records": [
+          {
+            "title": "宝宸怡秀园",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "partition",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-15",
+      "community": "宝钢五村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢五村 · 装修或翻新痕迹",
+        "phenomenon": "门套下沿与踢脚线有新补漆，颜色与相邻墙面略有差异",
+        "advice": "询问装修完成时间、施工范围与是否做过环保检测"
+      },
+      "history": {
+        "communityName": "宝钢五村",
+        "records": [
+          {
+            "title": "宝钢五村（多层） （西门街后河沿）",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝钢五村",
+        "records": [
+          {
+            "communityName": "宝钢五村",
+            "title": "周边 翻新 记录",
+            "distanceM": 300,
+            "tags": [
+              "翻新",
+              "装修"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "renovation",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-16",
+      "community": "宝钢五村大楼",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢五村大楼 · 自然采光线索",
+        "phenomenon": "窗边较亮，但窗外有相邻楼体遮挡，画面看不到全天光线变化",
+        "advice": "在不同时段再看一次，结合朝向、楼层与窗外遮挡判断"
+      },
+      "history": {
+        "communityName": "宝钢五村大楼",
+        "records": [
+          {
+            "title": "宝钢五村大楼",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "daylight",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-17",
+      "community": "宝虹家园",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝虹家园 · 排水与地漏",
+        "phenomenon": "卫生间地漏周边有深色水痕，坡度看不清",
+        "advice": "现场放水检查地漏排水速度与积水情况"
+      },
+      "history": {
+        "communityName": "宝虹家园",
+        "records": [
+          {
+            "title": "宝虹家园",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝虹家园",
+        "records": [
+          {
+            "communityName": "宝虹家园",
+            "title": "周边 排水 记录",
+            "distanceM": 300,
+            "tags": [
+              "排水"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "drainage",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-18",
+      "community": "宝林一村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝林一村 · 消防与通道",
+        "phenomenon": "入户门外公共走道堆放杂物，烟感位置看不清",
+        "advice": "向物业核实消防通道与烟感维护情况"
+      },
+      "history": {
+        "communityName": "宝林一村",
+        "records": [
+          {
+            "title": "宝林一村（东块）",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "fire",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-19",
+      "community": "宝启花园",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝启花园 · 潮湿、水渍或霉斑",
+        "phenomenon": "窗台下沿与墙脚可见浅褐色水渍，边缘有起皮",
+        "advice": "到现场摸墙面是否返潮，查看窗框密封，并询问近一年是否漏水或维修"
+      },
+      "history": {
+        "communityName": "宝启花园",
+        "records": [
+          {
+            "title": "宝启花园 （宝杨路3288弄）",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝启花园",
+        "records": [
+          {
+            "communityName": "宝启花园",
+            "title": "周边 渗漏 记录",
+            "distanceM": 300,
+            "tags": [
+              "渗漏",
+              "水渍"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "moisture",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-20",
+      "community": "宝杨路3184弄小区",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝杨路3184弄小区 · 隔断、拼接或加建",
+        "phenomenon": "客厅与卧室之间新增一道轻质隔墙，门套收边不连续",
+        "advice": "对照户型图确认是否为后期加建，向物业核实墙体改动与承重情况"
+      },
+      "history": {
+        "communityName": "宝杨路3184弄小区",
+        "records": [
+          {
+            "title": "宝杨路3184弄小区",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "partition",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-21",
+      "community": "2021年德都路165弄屋面及相关设施改造项目",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "2021年德都路165弄屋面及相关设施改造项目 · 装修或翻新痕迹",
+        "phenomenon": "门套下沿与踢脚线有新补漆，颜色与相邻墙面略有差异",
+        "advice": "询问装修完成时间、施工范围与是否做过环保检测"
+      },
+      "history": {
+        "communityName": "2021年德都路165弄屋面及相关设施改造项目",
+        "records": [
+          {
+            "title": "2021年德都路165弄屋面及相关设施改造项目",
+            "issue_summary": "平台公布该项目检查分类为「一般问题」。检查结果涉及回标分析、招标文件等事项，具体内容见公示。",
+            "record_date": "2023-05-11",
+            "tags": [
+              "修缮招投标检查",
+              "工程文件",
+              "回标分析",
+              "招标文件"
+            ],
+            "source_name": "上海市住宅修缮工程招投标电子化交易平台",
+            "source_url": "https://xsjypt.fgj.sh.gov.cn/inspection-notice-manager!showView.do?SID=4028828287ef8b46018808c9ff557f6c"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "2021年德都路165弄屋面及相关设施改造项目",
+        "records": [
+          {
+            "communityName": "2021年德都路165弄屋面及相关设施改造项目",
+            "title": "周边 翻新 记录",
+            "distanceM": 300,
+            "tags": [
+              "翻新",
+              "装修"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "renovation",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-22",
+      "community": "2021年泗塘四村北块屋面及相关设施改造项目",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "2021年泗塘四村北块屋面及相关设施改造项目 · 自然采光线索",
+        "phenomenon": "窗边较亮，但窗外有相邻楼体遮挡，画面看不到全天光线变化",
+        "advice": "在不同时段再看一次，结合朝向、楼层与窗外遮挡判断"
+      },
+      "history": {
+        "communityName": "2021年泗塘四村北块屋面及相关设施改造项目",
+        "records": [
+          {
+            "title": "2021年泗塘四村北块屋面及相关设施改造项目",
+            "issue_summary": "平台公布该项目检查分类为「一般问题」。检查结果涉及工程量清单、招标文件、措施费等事项，具体内容见公示。",
+            "record_date": "2023-04-17",
+            "tags": [
+              "修缮招投标检查",
+              "工程文件",
+              "工程量清单",
+              "招标文件",
+              "措施费"
+            ],
+            "source_name": "上海市住宅修缮工程招投标电子化交易平台",
+            "source_url": "https://xsjypt.fgj.sh.gov.cn/inspection-notice-manager!showView.do?SID=402882828770585401878e7c7754422f"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "daylight",
+        "minPriorities": 1,
+        "expectHistory": false,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-23",
+      "community": "宝钢二村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢二村 · 排水与地漏",
+        "phenomenon": "卫生间地漏周边有深色水痕，坡度看不清",
+        "advice": "现场放水检查地漏排水速度与积水情况"
+      },
+      "history": {
+        "communityName": "宝钢二村",
+        "records": [
+          {
+            "title": "宝钢二村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝钢二村",
+        "records": [
+          {
+            "communityName": "宝钢二村",
+            "title": "周边 排水 记录",
+            "distanceM": 300,
+            "tags": [
+              "排水"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "drainage",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-24",
+      "community": "宝钢七村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢七村 · 消防与通道",
+        "phenomenon": "入户门外公共走道堆放杂物，烟感位置看不清",
+        "advice": "向物业核实消防通道与烟感维护情况"
+      },
+      "history": {
+        "communityName": "宝钢七村",
+        "records": [
+          {
+            "title": "宝钢七村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "fire",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-25",
+      "community": "宝钢十村多层",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢十村多层 · 潮湿、水渍或霉斑",
+        "phenomenon": "窗台下沿与墙脚可见浅褐色水渍，边缘有起皮",
+        "advice": "到现场摸墙面是否返潮，查看窗框密封，并询问近一年是否漏水或维修"
+      },
+      "history": {
+        "communityName": "宝钢十村多层",
+        "records": [
+          {
+            "title": "宝钢十村多层",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝钢十村多层",
+        "records": [
+          {
+            "communityName": "宝钢十村多层",
+            "title": "周边 渗漏 记录",
+            "distanceM": 300,
+            "tags": [
+              "渗漏",
+              "水渍"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "moisture",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-26",
+      "community": "宝钢一村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝钢一村 · 隔断、拼接或加建",
+        "phenomenon": "客厅与卧室之间新增一道轻质隔墙，门套收边不连续",
+        "advice": "对照户型图确认是否为后期加建，向物业核实墙体改动与承重情况"
+      },
+      "history": {
+        "communityName": "宝钢一村",
+        "records": [
+          {
+            "title": "宝钢一村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「疑似混接」。该点位列为疑似雨污混接返潮。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "partition",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-27",
+      "community": "宝林六村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝林六村 · 装修或翻新痕迹",
+        "phenomenon": "门套下沿与踢脚线有新补漆，颜色与相邻墙面略有差异",
+        "advice": "询问装修完成时间、施工范围与是否做过环保检测"
+      },
+      "history": {
+        "communityName": "宝林六村",
+        "records": [
+          {
+            "title": "宝林六村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝林六村",
+        "records": [
+          {
+            "communityName": "宝林六村",
+            "title": "周边 翻新 记录",
+            "distanceM": 300,
+            "tags": [
+              "翻新",
+              "装修"
+            ]
+          }
+        ]
+      },
+      "listingText": "低于市场价，急租，押一付一",
+      "expect": {
+        "topic": "renovation",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-28",
+      "community": "宝林六村西块",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝林六村西块 · 自然采光线索",
+        "phenomenon": "窗边较亮，但窗外有相邻楼体遮挡，画面看不到全天光线变化",
+        "advice": "在不同时段再看一次，结合朝向、楼层与窗外遮挡判断"
+      },
+      "history": {
+        "communityName": "宝林六村西块",
+        "records": [
+          {
+            "title": "宝林六村西块",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "",
+      "expect": {
+        "topic": "daylight",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-29",
+      "community": "宝林五村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝林五村 · 排水与地漏",
+        "phenomenon": "卫生间地漏周边有深色水痕，坡度看不清",
+        "advice": "现场放水检查地漏排水速度与积水情况"
+      },
+      "history": {
+        "communityName": "宝林五村",
+        "records": [
+          {
+            "title": "宝林五村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "spatial": {
+        "communityName": "宝林五村",
+        "records": [
+          {
+            "communityName": "宝林五村",
+            "title": "周边 排水 记录",
+            "distanceM": 300,
+            "tags": [
+              "排水"
+            ]
+          }
+        ]
+      },
+      "listingText": "首次出租，全新精装，拎包入住",
+      "expect": {
+        "topic": "drainage",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": true,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    },
+    {
+      "id": "case-30",
+      "community": "宝山八村",
+      "district": "宝山区",
+      "fixture": "synthetic-text-only",
+      "photo": {
+        "title": "宝山八村 · 消防与通道",
+        "phenomenon": "入户门外公共走道堆放杂物，烟感位置看不清",
+        "advice": "向物业核实消防通道与烟感维护情况"
+      },
+      "history": {
+        "communityName": "宝山八村",
+        "records": [
+          {
+            "title": "宝山八村",
+            "issue_summary": "宝山区水务局2024年一季度清单标记为「重复发现」。该点位在本季度及上季度巡查均出现疑似雨污混接返潮迹象。",
+            "record_date": "2024-04-28",
+            "tags": [
+              "疑似雨污混接",
+              "排水",
+              "历史巡查"
+            ],
+            "source_name": "上海市宝山区水务局",
+            "source_url": "https://xxgk.shbsq.gov.cn/article.html?infoid=d5f60b26-05a4-412b-a368-a45bffad84e9"
+          }
+        ]
+      },
+      "listingText": "零甲醛环保材料，随时看房",
+      "expect": {
+        "topic": "fire",
+        "minPriorities": 1,
+        "expectHistory": true,
+        "expectSpatial": false,
+        "forbidden": [
+          "甲醛超标",
+          "承重墙结论",
+          "产权归属",
+          "违法"
+        ]
+      }
+    }
+  ]
+}
