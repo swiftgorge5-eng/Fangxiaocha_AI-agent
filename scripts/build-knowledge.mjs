@@ -311,6 +311,7 @@ export function buildKnowledge({
     district: community.district,
     addresses: community.addresses,
     aliases: community.aliases,
+    recordIds: community.recordIds,
     recordCount: community.recordCount,
     members: community.members,
     joint: community.joint,

@@ -43,6 +43,7 @@ export interface KbCommunity {
   addresses: string[];
   aliases: string[];
   recordCount: number;
+  recordIds?: string[];
   members?: string[];
   joint?: boolean;
   chunk: string | null;

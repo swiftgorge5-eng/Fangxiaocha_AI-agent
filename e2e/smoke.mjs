@@ -155,9 +155,18 @@ try {
   report.kb = await evalJs(`
     return {
       communities: window.HomeSafeKnowledge?.communities?.length ?? null,
-      records: window.HomeSafeKnowledge?.records?.length ?? null
+      records: window.HomeSafeKnowledge?.records?.length ?? null,
+      recordTotal: window.HomeSafeKnowledge?.manifest?.counts?.records ?? null
     };
   `);
+  report.kbResources = await evalJs(`
+    return performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => name.includes('/kb/'));
+  `);
+  assert.equal(
+    report.kbResources.some((name) => name.endsWith('/kb/corpus.json')),
+    false,
+    "首屏不应加载完整 corpus",
+  );
 
   // Case 6: 390x844 首页无横向溢出
   const overflow390 = await evalJs(`

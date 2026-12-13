@@ -19,7 +19,21 @@ window.HomeSafePhotoService = window.HomeSafePhotoService || null;
 const SAMPLE_IMAGE='samples/sample-01.jpg';
 const knowledge=window.HomeSafeKnowledge;
 const corpus=Array.isArray(knowledge?.records)?knowledge.records:[];
-if(!corpus.length)throw new Error('知识库未加载');
+const knowledgeCommunities=Array.isArray(knowledge?.communities)?knowledge.communities:[];
+if(!corpus.length&&!knowledgeCommunities.length)throw new Error('知识库未加载');
+let corpusPromise=null;
+async function ensureCorpus(){
+ if(corpus.length)return corpus;
+ if(typeof knowledge?.loadCorpus!=='function')return corpus;
+ if(!corpusPromise){
+  corpusPromise=knowledge.loadCorpus().then(records=>{
+   if(Array.isArray(records)&&records.length)corpus.splice(0,corpus.length,...records);
+   return corpus;
+  }).catch(error=>{corpusPromise=null;throw error;});
+ }
+ try{await corpusPromise;}catch{toast('历史资料加载失败，请重试');}
+ return corpus;
+}
 const $=id=>document.getElementById(id);
 const icon=(name,cls='')=>`<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -49,7 +63,7 @@ function dismissNotice(){if(!toastCallback){clearTimeout(toastTimer);$('toast').
 function focusPage(){ $('main').focus({preventScroll:true}); }
 function navigate(tab){cancelDropdownSchedule();++dropdownSequence;dismissNotice();if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.tab=tab;state.page=tab;state.confirmingPhotos=tab==='photo';state.report=null;state.origin=null;state.searchFocused=false;render();window.scrollTo(0,state.scroll[tab]||0);focusPage();}
 function openUpload(){if(!state.uploadInitialized){state.uploadInitialized=true;if(!window.HomeSafePhotoService&&!state.photos.length)state.photos=paSamplePhotos(paSampleRooms);}navigate('photo');}
-function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY,previousReport:state.page==='report'?state.report:null,previousOrigin:state.page==='report'?state.origin:null,previousRoute:state.page==='report'?{...paRoute}:null};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0,section:'visible'});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
+function openReport(report,shouldSave=true){dismissNotice();state.origin={page:state.page,tab:state.tab,scroll:window.scrollY,previousReport:state.page==='report'?state.report:null,previousOrigin:state.page==='report'?state.origin:null,previousRoute:state.page==='report'?{...paRoute}:null};if(state.page===state.tab)state.scroll[state.tab]=window.scrollY;state.report=report;if(!corpus.length&&report.communityLabel)void ensureCorpus().then(()=>{if(state.report?.id===report.id){report.synthesis=null;render();}});state.page='report';Object.assign(paRoute,{id:report.id,view:'overview',room:0,scroll:0,trigger:null,other:false,roomPhoto:0,overviewPhoto:0,section:'visible'});render();window.scrollTo(0,0);focusPage();if(shouldSave)saveReport(report);}
 function back(){dismissNotice();const origin=state.origin||{page:state.tab,tab:state.tab,scroll:0};state.page=origin.page;state.tab=origin.tab;state.report=origin.previousReport||null;state.origin=origin.previousReport?origin.previousOrigin:null;if(origin.previousRoute)Object.assign(paRoute,origin.previousRoute);render();window.scrollTo(0,origin.scroll);focusPage();}
 function render(){
  const isReport=state.page==='report';
@@ -471,6 +485,12 @@ function recordsForGroup(group){
  if(!ids.size)return [];
  return corpus.filter(record=>ids.has(record.id));
 }
+async function recordsForGroupAsync(group){
+ const records=recordsForGroup(group);
+ if(records.length)return records;
+ await ensureCorpus();
+ return recordsForGroup(group);
+}
 const knowledgeRecordTotal=window.HomeSafeKnowledge?.manifest?.counts?.records;
 const corpusGroups=allCorpusGroups();
 const corpusGroupByKey=new Map(corpusGroups.map(g=>[g.key,g]));
@@ -805,21 +825,23 @@ function groupMatches(query,city,district=''){
  }).sort((a,b)=>(clean(b.name)===q)-(clean(a.name)===q)||a.name.localeCompare(b.name,'zh-CN'));
 }
 async function runSearch(keepLocation=false){cancelDropdownSchedule();++dropdownSequence;++searchSequence;if(!keepLocation)state.pickedLocation=null;const query=state.query.trim(),city=state.city.trim();if(!query||!city)return;recordSearchHistory(query);state.searchFocused=false;state.searched=true;state.searching=false;state.districtExpanded=false;state.resultsExpanded=false;state.searchSession=uid();state.searchReports.clear();state.results=groupMatches(query,city);if(state.page==='search')updateSearchResultsDom();}
-function openGroupByKey(key){
+async function openGroupByKey(key){
  const group=corpusGroupByKey.get(key)||state.results.find(g=>g.key===key);
  if(!group)return;
  const loc=state.pickedLocation?{...state.pickedLocation}:null;
  const cacheKey=loc?`${group.key}@${loc.lng.toFixed(5)},${loc.lat.toFixed(5)}`:group.key;
  let report=state.searchReports.get(cacheKey);
  if(!report){
-  const groupRecords=recordsForGroup(group);
+  const groupRecords=await recordsForGroupAsync(group);
+  if(!groupRecords.length){toast('历史资料加载失败，请重试');return;}
   report={id:uid(),communityId:group.key,type:'community',title:group.name+' · 历史问题',name:group.name,city:group.city,district:group.district,address:group.address,location:loc,items:structuredClone(groupRecords),createdAt:new Date().toISOString(),summary:groupRecords[0]?.issue_summary||''};
   state.searchReports.set(cacheKey,report);
  }
  openReport(report);
 }
 function chooseCandidate(index){const group=state.results[index];if(!group)return;openGroupByKey(group.key);}
-function openSpatialRecord(recordId,originOverride=null){
+async function openSpatialRecord(recordId,originOverride=null){
+ await ensureCorpus();
  const seed=corpusRecordById(recordId);
  if(!seed){toast('未找到这条历史记录');return;}
  const records=corpus.filter(item=>item.city===seed.city&&item.district===seed.district&&item.entity_name===seed.entity_name);

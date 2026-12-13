@@ -28,6 +28,9 @@ test("build-knowledge：1057 记录、分片不超 200KB、两次构建字节一
     );
     assert.ok(existsSync(join(dir, "data1", "kb-communities.json")));
     assert.ok(existsSync(join(dir, "data1", "kb-quality.md")));
+    const search = JSON.parse(readFileSync(join(dir, "kb1", "search-index.json"), "utf8"));
+    assert.ok(search.communities.every((community) => Array.isArray(community.recordIds) && community.recordIds.length > 0));
+    assert.equal(search.communities.reduce((sum, community) => sum + community.recordIds.length, 0), 1057);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

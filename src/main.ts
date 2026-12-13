@@ -21,22 +21,42 @@ import { installSpatialService } from "./app/spatial-service.ts";
 import { loadKbCorpus, loadKbSearchIndex } from "./evidence/kb-loader.ts";
 
 type KnowledgeWindow = Window & {
-  HomeSafeKnowledge?: { manifest: unknown; records: unknown[]; communities: unknown[] };
+  HomeSafeKnowledge?: {
+    manifest: unknown;
+    records: unknown[];
+    communities: unknown[];
+    loadCorpus?: () => Promise<unknown[]>;
+  };
 };
 
 async function boot(): Promise<void> {
   const status = document.getElementById("boot-status");
   try {
-    const [knowledge, search] = await Promise.all([
-      loadKbCorpus({ baseUrl: "./kb" }),
-      loadKbSearchIndex({ baseUrl: "./kb" }),
-    ]);
-    if (!Array.isArray(knowledge.records) || knowledge.records.length === 0) {
-      throw new Error("知识库为空");
+    // 首屏只加载社区搜索索引（约 40KB gzip），完整 corpus 在打开小区/关联照片报告时再取。
+    const search = await loadKbSearchIndex({ baseUrl: "./kb" });
+    if (!Array.isArray(search.communities) || search.communities.length === 0) {
+      throw new Error("知识库社区索引为空");
     }
+    let corpusPromise: Promise<unknown[]> | null = null;
+    const loadCorpus = async (): Promise<unknown[]> => {
+      if (!corpusPromise) {
+        corpusPromise = loadKbCorpus({ baseUrl: "./kb" }).then((knowledge) => {
+          if (!Array.isArray(knowledge.records) || knowledge.records.length === 0) {
+            throw new Error("知识库 corpus 为空");
+          }
+          return knowledge.records;
+        }).catch((error) => {
+          corpusPromise = null;
+          throw error;
+        });
+      }
+      return corpusPromise;
+    };
     (window as KnowledgeWindow).HomeSafeKnowledge = {
-      ...knowledge,
+      manifest: search.manifest,
+      records: [],
       communities: search.communities,
+      loadCorpus,
     };
     status?.remove();
   } catch (error) {
