@@ -1,7 +1,7 @@
 {
   "schema": "community-coords/v1",
   "crs": "GCJ-02",
-  "generated_at": "2026-12-08T06:42:01.290Z",
+  "generated_at": "2026-12-13T05:26:29.591Z",
   "source": "amap-web-service",
   "city_default": "上海市",
   "records": {
@@ -2680,8 +2680,18 @@
       ]
     },
     "SH212": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "通河一村1-4、69-70、72号",
+      "district": "宝山区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.450088,
+          "lat": 31.33528
+        }
+      ]
     },
     "SH213": {
       "status": "resolved",
@@ -3564,8 +3574,18 @@
       ]
     },
     "SH278": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "工业新村",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.761278,
+          "lat": 31.046986
+        }
+      ]
     },
     "SH279": {
       "status": "resolved",
@@ -3778,8 +3798,18 @@
       "reason": "NO_MATCH"
     },
     "SH299": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "靖海桥大楼",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.768322,
+          "lat": 31.046206
+        }
+      ]
     },
     "SH300": {
       "status": "resolved",
@@ -4019,7 +4049,7 @@
     },
     "SH319": {
       "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "reason": "NO_MATCH"
     },
     "SH320": {
       "status": "resolved",
@@ -4050,8 +4080,18 @@
       ]
     },
     "SH322": {
-      "status": "unresolved",
-      "reason": "SUSPECT_AOI"
+      "status": "resolved",
+      "name": "城南路154弄",
+      "district": "浦东新区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.770247,
+          "lat": 31.042903
+        }
+      ]
     },
     "SH323": {
       "status": "resolved",
@@ -8028,8 +8068,18 @@
       ]
     },
     "SH624": {
-      "status": "unresolved",
-      "reason": "REQUEST_FAILED"
+      "status": "resolved",
+      "name": "虹口区2023年丰镇路55弄小区美丽家园（屋面及相关设施改造）工程",
+      "district": "虹口区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.468197,
+          "lat": 31.284516
+        }
+      ]
     },
     "SH625": {
       "status": "resolved",
@@ -8158,8 +8208,18 @@
       ]
     },
     "SH634": {
-      "status": "unresolved",
-      "reason": "NO_MATCH"
+      "status": "resolved",
+      "name": "堡镇向阳一村美丽家园建设工程",
+      "district": "崇明区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.614622,
+          "lat": 31.53582
+        }
+      ]
     },
     "SH635": {
       "status": "resolved",
@@ -8409,7 +8469,7 @@
     },
     "SH654": {
       "status": "unresolved",
-      "reason": "NO_MATCH"
+      "reason": "REQUEST_FAILED"
     },
     "SH655": {
       "status": "unresolved",
@@ -8598,8 +8658,18 @@
       ]
     },
     "SH669": {
-      "status": "unresolved",
-      "reason": "NO_MATCH"
+      "status": "resolved",
+      "name": "华漕镇祥宾一、二村“美丽家园”综合修缮项目",
+      "district": "闵行区",
+      "city": "上海市",
+      "anchors": [
+        {
+          "kind": "entity",
+          "confidence": "matched",
+          "lng": 121.305943,
+          "lat": 31.206482
+        }
+      ]
     },
     "SH670": {
       "status": "resolved",
