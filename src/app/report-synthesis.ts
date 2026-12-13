@@ -84,7 +84,7 @@ export function buildReportSynthesis(report: ReportLike, corpus: readonly Corpus
 const SEVERITY_LABELS = { high: "优先核实", medium: "建议核实", low: "了解" } as const;
 
 /** 生成报告页的综合研判 HTML；escape 由调用方注入，避免本模块依赖 DOM。 */
-export function renderSynthesisCard(result: SynthesisResult, escape: (value: string) => string): string {
+export function renderSynthesisCard(result: SynthesisResult, escape: (value: string) => string, note = ""): string {
   const priorities = result.priorities
     .map((item) => `<li class="synthesis-priority synthesis-${item.severity}"><span class="synthesis-badge">${SEVERITY_LABELS[item.severity]}</span><strong>${escape(item.title)}</strong>${item.reason ? `<p>${escape(item.reason)}</p>` : ""}<p class="synthesis-action">${escape(item.action)}</p></li>`)
     .join("");
@@ -95,5 +95,6 @@ export function renderSynthesisCard(result: SynthesisResult, escape: (value: str
     ? `<div class="synthesis-block"><h3>还缺什么</h3><ul>${result.missingEvidence.map((item) => `<li>${escape(item)}</li>`).join("")}</ul></div>`
     : "";
   if (!priorities && !questions && !missing) return "";
-  return `<section class="pa-report-section synthesis-card"><div class="pa-title-row"><h2 class="pa-section-title">综合研判</h2><span class="pa-hint">规则版 · 历史/周边只作线索</span></div><p class="synthesis-summary">${escape(result.summary)}</p>${priorities ? `<ol class="synthesis-list">${priorities}</ol>` : ""}${questions}${missing}</section>`;
+  const recheck = `<div class="synthesis-block synthesis-recheck"><h3>现场复核记录</h3><textarea id="report-note" class="input listing-input" maxlength="500" placeholder="记录现场看到的情况、已核实/未核实项…">${escape(note)}</textarea><button type="button" class="btn secondary" data-action="save-report-note">保存复核</button></div>`;
+  return `<section class="pa-report-section synthesis-card"><div class="pa-title-row"><h2 class="pa-section-title">综合研判</h2><span class="pa-hint">规则版 · 历史/周边只作线索</span></div><p class="synthesis-summary">${escape(result.summary)}</p>${priorities ? `<ol class="synthesis-list">${priorities}</ol>` : ""}${questions}${missing}${recheck}</section>`;
 }

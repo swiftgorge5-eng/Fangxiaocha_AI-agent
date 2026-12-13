@@ -249,8 +249,12 @@ try {
   });
 
   // Case 5: 示例收藏后其他示例仍在，刷新后收藏保留且其他示例仍在
-  await evalJs(`document.querySelector('#nav [data-tab="records"]').click();`);
-  await waitFor(() => evalJs(`return document.querySelectorAll('.visit-card').length >= 2`), "records examples");
+  await waitFor(() => evalJs(`
+    const el = document.querySelector('#nav [data-tab="records"]');
+    if (!el) return false;
+    if (document.querySelectorAll('.visit-card').length < 2) el.click();
+    return document.querySelectorAll('.visit-card').length >= 2;
+  `), "records examples", 30000);
   await evalJs(`
     document.querySelector('[data-favorite="home-example-one"]').click();
     await new Promise(r=>setTimeout(r,500));
@@ -266,10 +270,9 @@ try {
   await waitFor(() => evalJs(`
     const el = document.querySelector('#nav [data-tab="records"]');
     if (!el) return false;
-    el.click();
-    return true;
-  `), "reloaded records tab");
-  await waitFor(() => evalJs(`return document.querySelectorAll('.visit-card').length >= 2`), "records after reload");
+    if (document.querySelectorAll('.visit-card').length < 2) el.click();
+    return document.querySelectorAll('.visit-card').length >= 2;
+  `), "records after reload", 90000);
   await sleep(400);
   const c5AfterReload = await evalJs(`
     return {
@@ -286,6 +289,11 @@ try {
   await evalJs(`
     document.querySelector('[data-action="sample-upload"]').click();
     await new Promise(r=>setTimeout(r,300));
+    const listing = document.getElementById('listing-text');
+    if (listing) {
+      listing.value = '首次出租，零甲醛，4500元/月';
+      listing.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     document.querySelector('[data-action="analyze"]').click();
   `);
   await waitFor(() => evalJs(`return !!document.querySelector('.unified-report')`), "uploaded sample report", 15000);
@@ -299,12 +307,14 @@ try {
     return {
       hasReport: true,
       hasVentilationClaim: /通风效率|通风良好|通风佳|通风较好|通风开阔/u.test(text),
+      hasListingQuestion: /检测报告|月租/u.test(text),
       innerWidth: window.innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
       captions,
     };
   `);
   assert.equal(c8Detail.hasVentilationClaim, false, "示例报告不应包含静态照片通风评价");
+  assert.equal(c8Detail.hasListingQuestion, true, "挂牌文案应生成检测/租金问题");
   assert.ok(c8Detail.scrollWidth <= c8Detail.innerWidth, "上传示例报告不应横向溢出");
   for (const cap of c8Detail.captions) {
     assert.ok(cap.left >= 0 && cap.sw <= cap.cw + 1, `文字不应左侧裁切: ${JSON.stringify(cap)}`);
@@ -330,9 +340,9 @@ try {
 
   const c10 = await evalJs(`
     const card = document.querySelector('.synthesis-card');
-    return { hasCard: Boolean(card), text: card?.innerText?.slice(0, 160) || '' };
+    return { hasCard: Boolean(card), hasNote: Boolean(document.getElementById('report-note')), text: card?.innerText?.slice(0, 160) || '' };
   `);
-  report.cases.push({ id: 10, name: "报告页综合研判卡片", pass: c10.hasCard, detail: c10 });
+  report.cases.push({ id: 10, name: "报告页综合研判卡片", pass: c10.hasCard && c10.hasNote, detail: c10 });
 
   assert.equal(report.pageErrors.length, 0, `页面存在报错: ${report.pageErrors.join("; ")}`);
   ws.close();

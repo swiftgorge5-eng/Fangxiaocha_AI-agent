@@ -29,6 +29,17 @@ test("报告综合研判：照片 + 关联历史合并来源", () => {
   assert.equal(report.synthesis, undefined);
 });
 
+test("综合研判：挂牌文案生成要问的问题", () => {
+  const result = buildReportSynthesis({
+    type: "photo",
+    listingText: "首次出租，零甲醛，4500元/月",
+    observations: [],
+    limitations: [],
+  }, []);
+  assert.ok(result.questions.some((item) => item.includes("检测报告")));
+  assert.ok(result.questions.some((item) => item.includes("月租")));
+});
+
 test("综合研判卡片：转义用户/模型文本", () => {
   const result = {
     priorities: [{
@@ -47,4 +58,5 @@ test("综合研判卡片：转义用户/模型文本", () => {
   assert.ok(html.includes("&lt;script&gt;"));
   assert.ok(!html.includes("<script>"));
   assert.ok(html.includes("synthesis-card"));
+  assert.ok(html.includes("report-note"));
 });

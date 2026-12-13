@@ -1036,3 +1036,6 @@ input::placeholder{color:var(--muted);opacity:1;}
 .synthesis-block{margin-top:12px}
 .synthesis-block h3{margin:0 0 5px;font-size:.8125rem}
 .synthesis-block ul{margin:0;padding-left:18px;font-size:.8125rem;line-height:1.7;color:var(--muted)}
+.listing-input{width:100%;min-height:64px;resize:vertical;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:.8125rem;line-height:1.6}
+.synthesis-recheck textarea{margin-top:0}
+.synthesis-recheck .btn{margin-top:8px}
