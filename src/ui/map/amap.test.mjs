@@ -6,10 +6,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { evaluateDeployEnv } from "../../../scripts/deploy-env-lib.mjs";
 import {
   AMAP_MISSING_KEY,
   amapKey,
@@ -54,48 +51,30 @@ test("安全配置优先级与校验：仅接受合法 https 域名作为 servic
   assert.equal(buildAmapSecurityConfig({ serviceHost: "  ", securityJsCode: "" }), undefined);
 });
 
-test("部署校验脚本：同时配置 serviceHost 与 security 时 exit 1，非法 serviceHost 也 exit 1", () => {
-  const scriptPath = resolve("scripts/check-deploy-env.mjs");
-  const cleanDir = mkdtempSync(join(tmpdir(), "deploy-env-test-"));
-  try {
-    const bothSet = spawnSync(process.execPath, [scriptPath], {
-      cwd: cleanDir,
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        VITE_AMAP_KEY: "test-key-1234",
-        VITE_AMAP_SERVICE_HOST: "https://example.com/_AMapService",
-        VITE_AMAP_SECURITY: "should-fail-both-set",
-      },
-    });
-    assert.equal(bothSet.status, 1);
-    assert.match(bothSet.stderr, /同时检测到 VITE_AMAP_SERVICE_HOST 与 VITE_AMAP_SECURITY/u);
+test("部署环境校验：双配/非法 host 报错，合法代理通过", () => {
+  const bothSet = evaluateDeployEnv({
+    key: "test-key-1234",
+    security: "should-fail-both-set",
+    serviceHost: "https://example.com/_AMapService",
+  });
+  assert.ok(bothSet.errors.some((item) => item.code === "BOTH_SET"));
+  assert.match(bothSet.errors[0].message, /同时检测到 VITE_AMAP_SERVICE_HOST 与 VITE_AMAP_SECURITY/u);
 
-    const badHost = spawnSync(process.execPath, [scriptPath], {
-      cwd: cleanDir,
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        VITE_AMAP_KEY: "test-key-1234",
-        VITE_AMAP_SERVICE_HOST: "http://example.com/_AMapService",
-      },
-    });
-    assert.equal(badHost.status, 1);
-    assert.match(badHost.stderr, /合法的 https 域名/u);
+  const badHost = evaluateDeployEnv({
+    key: "test-key-1234",
+    serviceHost: "http://example.com/_AMapService",
+  });
+  assert.ok(badHost.errors.some((item) => item.code === "INVALID_HOST"));
+  assert.match(badHost.errors[0].message, /合法的 https 域名/u);
 
-    const validProxy = spawnSync(process.execPath, [scriptPath], {
-      cwd: cleanDir,
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        VITE_AMAP_KEY: "test-key-1234",
-        VITE_AMAP_SERVICE_HOST: "https://example.com/_AMapService",
-      },
-    });
-    assert.equal(validProxy.status, 0);
-  } finally {
-    rmSync(cleanDir, { recursive: true, force: true });
-  }
+  const validProxy = evaluateDeployEnv({
+    key: "test-key-1234",
+    serviceHost: "https://example.com/_AMapService",
+  });
+  assert.equal(validProxy.errors.length, 0);
+
+  const missingKey = evaluateDeployEnv({ serviceHost: "https://example.com/_AMapService" });
+  assert.ok(missingKey.errors.some((item) => item.code === "MISSING_KEY"));
 });
 
 test("没配 Key 时给出明确的中文错误，而不是 TypeError", async () => {
