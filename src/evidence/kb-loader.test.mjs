@@ -53,6 +53,35 @@ test("kb-loader：加载 corpus，第二次走缓存", async () => {
   assert.equal(manifestCalls, 2);
 });
 
+test("kb-loader：search-index 缓存命中仍返回数组", async () => {
+  let searchCalls = 0;
+  const store = new Map();
+  const cache = {
+    async get(key) {
+      return store.get(key) ?? null;
+    },
+    async set(key, value) {
+      store.set(key, value);
+    },
+  };
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith("/manifest.json")) return response(manifest);
+    if (String(url).endsWith("/search-index.json")) {
+      searchCalls += 1;
+      return response({ schema: "fangxiaocha-kb-search/v1", communities: [{ id: "c1", name: "测试小区" }] });
+    }
+    return response({}, 404);
+  };
+  const first = await loadKbSearchIndex({ baseUrl: "https://example.com/kb", fetchImpl, cache });
+  const second = await loadKbSearchIndex({ baseUrl: "https://example.com/kb", fetchImpl, cache });
+  assert.equal(Array.isArray(first.communities), true);
+  assert.equal(first.fromCache, false);
+  assert.equal(Array.isArray(second.communities), true);
+  assert.equal(second.communities.length, 1);
+  assert.equal(second.fromCache, true);
+  assert.equal(searchCalls, 1);
+});
+
 test("kb-loader：manifest/搜索索引格式错误时抛错", async () => {
   const fetchImpl = async (url) => {
     if (String(url).endsWith("/manifest.json")) return response({ ...manifest, corpus: {} });

@@ -92,6 +92,10 @@ function addUnique(list, value) {
 function mergeRecordIntoCommunity(community, record) {
   community.recordIds.push(record.id);
   for (const tag of record.tags ?? []) community.tags.add(tag);
+  for (const member of record.entity_members ?? []) {
+    const value = String(member ?? "").trim();
+    if (value) community.members.add(value);
+  }
   const rawName = String(record.entity_name ?? "").trim();
   if (rawName && rawName !== community.name) addUnique(community.aliases, rawName);
   for (const alias of record.entity_aliases ?? []) addUnique(community.aliases, alias);
@@ -161,6 +165,7 @@ function communityFor(record, id) {
     aliases: [],
     phase: "",
     recordIds: [],
+    members: new Set(),
     tags: new Set(),
   };
 }
@@ -204,6 +209,10 @@ export function buildKnowledge({
   const recordCommunity = new Map();
   for (const community of communityList) {
     for (const id of community.recordIds) recordCommunity.set(id, community);
+  }
+  for (const [id, community] of recordCommunity) {
+    const record = recordById.get(id);
+    if (record) record.communityId = community.id;
   }
   const coords = existsSync(join(dataDir, "community-coords.json"))
     ? JSON.parse(readFileSync(join(dataDir, "community-coords.json"), "utf8"))
@@ -289,6 +298,8 @@ export function buildKnowledge({
     phase: community.phase,
     recordIds: community.recordIds.sort(),
     recordCount: community.recordIds.length,
+    members: [...community.members].sort(),
+    joint: community.members.size > 0,
     tags: [...community.tags].sort(),
     chunk: community.chunk ?? null,
   }));
@@ -301,6 +312,8 @@ export function buildKnowledge({
     addresses: community.addresses,
     aliases: community.aliases,
     recordCount: community.recordCount,
+    members: community.members,
+    joint: community.joint,
     chunk: community.chunk,
   }));
   const searchIndex = { schema: "fangxiaocha-kb-search/v1", communities: searchEntries };

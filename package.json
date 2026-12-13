@@ -21,6 +21,7 @@
     "coords:full": "node --env-file=.env.local tools/coords/backfill.mjs && node tools/coords/build.mjs && node tools/coords/check.mjs",
     "pinyin:build": "node tools/search/build-pinyin.mjs",
     "kb:build": "node scripts/build-knowledge.mjs",
+    "kb:bench": "node scripts/bench-search.mjs",
     "perf": "node tools/perf/bench.mjs",
     "perf:gate": "node tools/perf/bench.mjs --gate"
   },

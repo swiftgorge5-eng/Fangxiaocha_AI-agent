@@ -435,6 +435,22 @@ function districtLabel(group){
 }
 
 function allCorpusGroups(){
+ const communities=window.HomeSafeKnowledge?.communities;
+ if(Array.isArray(communities)&&communities.length){
+  return communities.map(community=>({
+   key:community.id,
+   name:community.name,
+   city:community.city,
+   district:community.district,
+   address:(community.addresses||[])[0]||'',
+   joint:!!community.joint,
+   aliases:Array.isArray(community.aliases)?community.aliases:[],
+   members:Array.isArray(community.members)?community.members:[],
+   records:[],
+   recordCount:community.recordCount||0,
+   community
+  }));
+ }
  const grouped=new Map();
  for(const item of corpus){
   const key=[item.city,item.district,item.entity_name,item.address||''].join('|');
@@ -446,6 +462,14 @@ function allCorpusGroups(){
  }
  return [...grouped.values()];
 }
+function recordsForGroup(group){
+ if(!group)return [];
+ if(Array.isArray(group.records)&&group.records.length)return group.records;
+ const ids=new Set(group.community?.recordIds||[]);
+ if(!ids.size)return [];
+ return corpus.filter(record=>ids.has(record.id));
+}
+const knowledgeRecordTotal=window.HomeSafeKnowledge?.manifest?.counts?.records;
 const corpusGroups=allCorpusGroups();
 const corpusGroupByKey=new Map(corpusGroups.map(g=>[g.key,g]));
 
@@ -460,7 +484,7 @@ window.HomeSafeLocalSearch={
   for(const group of groups){
    if((group._matchScore??0)<70)continue;
    let anchor=null;
-   for(const rec of group.records||[]){
+   for(const rec of recordsForGroup(group)){
     if(rec?.id){anchor=spatial.locateRecord(rec.id);if(anchor)break;}
    }
    if(anchor&&Number.isFinite(anchor.lng)&&Number.isFinite(anchor.lat)){
@@ -563,9 +587,9 @@ function recordSearchHistory(term){
 }
 function renderDropdownRow(group,mode,q){
  if(mode==='match'){
-  return `<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('search')}</span><span class="loc-dd-copy"><span class="loc-dd-title"><strong>${highlightCommunityName(group.name,q)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条历史记录</small></span></button>`;
+  return `<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('search')}</span><span class="loc-dd-copy"><span class="loc-dd-title"><strong>${highlightCommunityName(group.name,q)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.recordCount??group.records.length} 条历史记录</small></span></button>`;
  }
- return `<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('house')}</span><span class="loc-dd-copy"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.records.length} 条记录</small></span></button>`;
+ return `<button type="button" class="loc-dd-item" data-dd-key="${escapeHtml(group.key)}"><span class="loc-dd-icon">${icon('house')}</span><span class="loc-dd-copy"><strong>${escapeHtml(group.name)}</strong><small>${escapeHtml((group.city||'上海').replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''} · ${group.recordCount??group.records.length} 条记录</small></span></button>`;
 }
 function appendMoreDropdownItems(){
  if(dropdownRendered>=dropdownPool.length)return;
@@ -656,7 +680,7 @@ function diagnoseSearchEmpty(query,district,allDistrictCount){
  return diagnose({
   query,
   city:state.city,
-  totalRecords:corpus.length,
+  totalRecords:knowledgeRecordTotal??corpus.length,
   district,
   allDistrictCount,
   countCoreMatches:core=>groupMatches(core,state.city,'').length
@@ -688,7 +712,7 @@ function searchResults(){
   const title=state.searchDistrict?`${escapeHtml(state.searchDistrict)}已收录小区`:'从已收录的小区开始';
   const cityBase=(state.city||'').trim().replace(/市$/u,'');
   const scopeCity=escapeHtml(cityBase?`${cityBase}市`:'当前城市');
-  const scopeHint=hasShanghaiLibrary(state.city)?`<p class="loc-scope-hint">收录范围：目前仅覆盖${scopeCity} ${corpus.length} 条具名公开报道与政务记录（支持拼音、同音字、别名及周边 500 米关联检索）。</p>`:'';
+  const scopeHint=hasShanghaiLibrary(state.city)?`<p class="loc-scope-hint">收录范围：目前仅覆盖${scopeCity} ${knowledgeRecordTotal??corpus.length} 条具名公开报道与政务记录（支持拼音、同音字、别名及周边 500 米关联检索）。</p>`:'';
   return `<div class="section-title"><h2>${title}</h2></div><div class="examples">${chips.map(name=>`<button data-example="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>${scopeHint}`;
  }
  const spatialBlock=searchSpatialSection();
@@ -697,7 +721,7 @@ function searchResults(){
  const cards = shown.map(group=>`<button class="loc-card" data-candidate="${state.results.indexOf(group)}" data-candidate-key="${escapeHtml(group.key)}">
    <span class="loc-building">${icon('house')}</span>
    <span class="loc-label"><span class="loc-title-row"><strong>${highlightCommunityName(group.name,state.query)}</strong>${fuzzyReasonPill(group._matchReason)}</span><small>${escapeHtml(group.city.replace(/市$/,'')+' · '+districtLabel(group))}${group.address?' · '+escapeHtml(group.address):''}</small>${group.joint?'<small class="loc-joint">联合项目，请核对范围</small>':''}</span>
-   <span class="loc-card-side"><span>${group.records.length} 条历史记录</span>${icon('arrow')}</span>
+   <span class="loc-card-side"><span>${group.recordCount??group.records.length} 条历史记录</span>${icon('arrow')}</span>
   </button>`);
  const cityTag=escapeHtml((state.city||'上海').replace(/市$/u,'')||'上海');
  const nameEmpty=spatialBlock
@@ -786,7 +810,8 @@ function openGroupByKey(key){
  const cacheKey=loc?`${group.key}@${loc.lng.toFixed(5)},${loc.lat.toFixed(5)}`:group.key;
  let report=state.searchReports.get(cacheKey);
  if(!report){
-  report={id:uid(),communityId:group.key,type:'community',title:group.name+' · 历史问题',name:group.name,city:group.city,district:group.district,address:group.address,location:loc,items:structuredClone(group.records),createdAt:new Date().toISOString(),summary:group.records[0].issue_summary};
+  const groupRecords=recordsForGroup(group);
+  report={id:uid(),communityId:group.key,type:'community',title:group.name+' · 历史问题',name:group.name,city:group.city,district:group.district,address:group.address,location:loc,items:structuredClone(groupRecords),createdAt:new Date().toISOString(),summary:groupRecords[0]?.issue_summary||''};
   state.searchReports.set(cacheKey,report);
  }
  openReport(report);

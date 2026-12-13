@@ -43,6 +43,8 @@ export interface KbCommunity {
   addresses: string[];
   aliases: string[];
   recordCount: number;
+  members?: string[];
+  joint?: boolean;
   chunk: string | null;
 }
 
@@ -177,7 +179,11 @@ export async function loadKbSearchIndex(options: KbLoadOptions = {}): Promise<Kb
   const manifest = await fetchManifest(baseUrl, fetchImpl);
   const key = `search:${manifest.searchIndex.sha256}`;
   const cached = await cache.get(key);
-  if (cached) return { manifest, communities: JSON.parse(cached) as KbCommunity[], fromCache: true };
+  if (cached) {
+    const payload = JSON.parse(cached) as { communities?: KbCommunity[] };
+    if (!Array.isArray(payload.communities)) throw new Error("知识库 search-index 缓存格式错误");
+    return { manifest, communities: payload.communities, fromCache: true };
+  }
   const text = await fetchText(endpoint(baseUrl, manifest.searchIndex.path), fetchImpl);
   const payload = JSON.parse(text) as { communities?: KbCommunity[] };
   if (!Array.isArray(payload.communities)) throw new Error("知识库 search-index 格式错误");

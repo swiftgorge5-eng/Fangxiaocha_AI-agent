@@ -152,6 +152,12 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${WEB_PORT}/` });
   await waitFor(() => evalJs(`return !!document.querySelector('#nav [data-tab="search"]')`), "app mount", 90000);
   await sleep(600);
+  report.kb = await evalJs(`
+    return {
+      communities: window.HomeSafeKnowledge?.communities?.length ?? null,
+      records: window.HomeSafeKnowledge?.records?.length ?? null
+    };
+  `);
 
   // Case 6: 390x844 首页无横向溢出
   const overflow390 = await evalJs(`
@@ -228,6 +234,20 @@ try {
   assert.ok(c4After >= 1, "切回全部区后应显示中远两湾城");
   report.cases.push({ id: 4, name: "区筛选切全部", pass: true, detail: { ...c4, afterSwitchCards: c4After }, screenshot: shot4 });
 
+  // Case 9: 同一小区的多条地址/分期记录聚合为一张卡
+  const c9 = await submitSearch("孙桥联建小区");
+  const c9Titles = await evalJs(`
+    return [...document.querySelectorAll('#search-results-root .loc-card .loc-title-row strong')]
+      .map((el) => el.textContent.trim());
+  `);
+  const c9ExactCards = c9Titles.filter((title) => title === "孙桥联建小区").length;
+  report.cases.push({
+    id: 9,
+    name: "同一小区多记录聚合为一张卡",
+    pass: c9ExactCards === 1,
+    detail: { ...c9, titles: c9Titles, exactCards: c9ExactCards },
+  });
+
   // Case 5: 示例收藏后其他示例仍在，刷新后收藏保留且其他示例仍在
   await evalJs(`document.querySelector('#nav [data-tab="records"]').click();`);
   await waitFor(() => evalJs(`return document.querySelectorAll('.visit-card').length >= 2`), "records examples");
@@ -243,8 +263,12 @@ try {
   `);
   assert.ok(c5BeforeReload.cards >= 2 && c5BeforeReload.favSaved, `收藏后示例应保留: ${JSON.stringify(c5BeforeReload)}`);
   await send("Page.reload");
-  await waitFor(() => evalJs(`return !!document.querySelector('#nav [data-tab="records"]')`), "reloaded");
-  await evalJs(`document.querySelector('#nav [data-tab="records"]').click();`);
+  await waitFor(() => evalJs(`
+    const el = document.querySelector('#nav [data-tab="records"]');
+    if (!el) return false;
+    el.click();
+    return true;
+  `), "reloaded records tab");
   await waitFor(() => evalJs(`return document.querySelectorAll('.visit-card').length >= 2`), "records after reload");
   await sleep(400);
   const c5AfterReload = await evalJs(`

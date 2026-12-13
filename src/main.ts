@@ -18,20 +18,26 @@ import { installFuzzySearchService } from "./app/fuzzy-search-service.ts";
 import { installLocationPicker } from "./app/location-picker.ts";
 import { installPhotoService } from "./app/photo-service.ts";
 import { installSpatialService } from "./app/spatial-service.ts";
-import { loadKbCorpus } from "./evidence/kb-loader.ts";
+import { loadKbCorpus, loadKbSearchIndex } from "./evidence/kb-loader.ts";
 
 type KnowledgeWindow = Window & {
-  HomeSafeKnowledge?: { manifest: unknown; records: unknown[] };
+  HomeSafeKnowledge?: { manifest: unknown; records: unknown[]; communities: unknown[] };
 };
 
 async function boot(): Promise<void> {
   const status = document.getElementById("boot-status");
   try {
-    const knowledge = await loadKbCorpus({ baseUrl: "./kb" });
+    const [knowledge, search] = await Promise.all([
+      loadKbCorpus({ baseUrl: "./kb" }),
+      loadKbSearchIndex({ baseUrl: "./kb" }),
+    ]);
     if (!Array.isArray(knowledge.records) || knowledge.records.length === 0) {
       throw new Error("知识库为空");
     }
-    (window as KnowledgeWindow).HomeSafeKnowledge = knowledge;
+    (window as KnowledgeWindow).HomeSafeKnowledge = {
+      ...knowledge,
+      communities: search.communities,
+    };
     status?.remove();
   } catch (error) {
     console.error("知识库加载失败", error);
