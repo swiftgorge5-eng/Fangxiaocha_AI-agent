@@ -27,6 +27,7 @@ for (const file of files) {
 
 const key = (process.env.VITE_AMAP_KEY || env.VITE_AMAP_KEY || "").trim();
 const security = (process.env.VITE_AMAP_SECURITY || env.VITE_AMAP_SECURITY || "").trim();
+const serviceHost = (process.env.VITE_AMAP_SERVICE_HOST || env.VITE_AMAP_SERVICE_HOST || "").trim();
 
 if (!key) {
   console.error(
@@ -37,6 +38,8 @@ if (!key) {
       "",
       "请在本机项目根目录放一个 .env.local（已被 .gitignore 忽略）：",
       "  VITE_AMAP_KEY=你的Key",
+      "  # 二选一：生产环境推荐服务端代理 VITE_AMAP_SERVICE_HOST，纯静态 gh-pages 可填 VITE_AMAP_SECURITY",
+      "  VITE_AMAP_SERVICE_HOST=https://你的域名/_AMapService",
       "  VITE_AMAP_SECURITY=你的安全密钥",
       "",
       "只做本地开发/预览可以用 `npm run build`；发布到 gh-pages 请用 `npm run build:deploy`。",
@@ -45,8 +48,35 @@ if (!key) {
   process.exit(1);
 }
 
-if (!security) {
-  console.warn("⚠ 没有找到 VITE_AMAP_SECURITY：2021-12-02 之后申请的 Key 必须带安全密钥，否则地图可能报 INVALID_USER_KEY。");
+const VALID_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu;
+
+function isValidHttpsDomainHost(raw) {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return false;
+    return VALID_DOMAIN_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+if (serviceHost && security) {
+  console.error(
+    "✖ 发布构建被拦下：同时检测到 VITE_AMAP_SERVICE_HOST 与 VITE_AMAP_SECURITY。启用服务端代理模式时必须移除 VITE_AMAP_SECURITY，避免安全密钥被打包进前端产物。",
+  );
+  process.exit(1);
+}
+
+if (serviceHost && !isValidHttpsDomainHost(serviceHost)) {
+  console.error(
+    "✖ 发布构建被拦下：VITE_AMAP_SERVICE_HOST 必须是合法的 https 域名地址（例如 https://example.com/_AMapService）。",
+  );
+  process.exit(1);
+}
+
+if (!serviceHost && !security) {
+  console.warn("⚠ 未找到 VITE_AMAP_SERVICE_HOST 或 VITE_AMAP_SECURITY：2021-12-02 之后申请的 Key 必须配置服务端安全代理或安全密钥，否则地图可能报 INVALID_USER_KEY。");
 }
 
 const coordsFile = "data/community-coords.json";

@@ -91,3 +91,25 @@ npm run coords:build && npm run coords:check
 
 地图面板右上角可以切换城市（`src/ui/map/cities.ts`，9 个城市中心）。历史资料库目前只有上海，
 切到其它城市时会明确提示「该城市暂无历史资料库，地图选点仍可用」——不假装能查。
+
+## 9. 生产部署：安全密钥服务端代理（`/_AMapService`）
+
+高德 JS API 2.0 在纯静态托管（如 `gh-pages`）下只能通过 `VITE_AMAP_SECURITY` 注入 `securityJsCode` 并依靠域名白名单防护。若用于自有域名生产部署，建议改用服务端代理模式，使安全密钥不进入前端产物：
+
+| 模式 | 环境变量（二选一） | 前端产物含安全密钥 |
+|---|---|---|
+| **服务端代理（生产推荐）** | `VITE_AMAP_KEY` + `VITE_AMAP_SERVICE_HOST=https://你的域名/_AMapService`（**必须留空** `VITE_AMAP_SECURITY`，否则 `build:deploy` 失败） | 否（由网关在服务端附加 `jscode`） |
+| **纯静态白名单** | `VITE_AMAP_KEY` + `VITE_AMAP_SECURITY` | 是（依赖高德控制台域名白名单） |
+
+Nginx 反向代理参考配置（先拦截客户端自带的 `jscode` 参数，防止覆盖或重复注入服务端密钥）：
+
+```nginx
+location /_AMapService/ {
+    if ($arg_jscode != "") {
+        return 400;
+    }
+    set $args "$args&jscode=你的高德安全密钥";
+    proxy_ssl_server_name on;
+    proxy_pass https://restapi.amap.com/;
+}
+```

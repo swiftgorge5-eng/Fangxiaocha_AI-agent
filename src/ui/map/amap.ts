@@ -136,9 +136,13 @@ export interface AmapNamespace {
   ): void;
 }
 
+export type AmapSecurityConfig =
+  | { serviceHost: string }
+  | { securityJsCode: string };
+
 type AmapWindow = {
   AMap?: AmapNamespace;
-  _AMapSecurityConfig?: { securityJsCode: string };
+  _AMapSecurityConfig?: AmapSecurityConfig;
 };
 
 const SCRIPT_ID = "antichuanchuan-amap-2";
@@ -152,15 +156,61 @@ export const AMAP_MISSING_KEY = "尚未配置高德地图 Key";
  * 必须写静态属性访问（`import.meta.env.VITE_AMAP_KEY`），否则 Vite 构建期不会做静态替换，
  * 打包后（preview / gh-pages）会一直读到 undefined；同时判空 `import.meta.env` 兼容 node:test。
  */
-function envValue(name: "VITE_AMAP_KEY" | "VITE_AMAP_SECURITY"): string {
+function envValue(name: "VITE_AMAP_KEY" | "VITE_AMAP_SECURITY" | "VITE_AMAP_SERVICE_HOST"): string {
   const value: unknown = name === "VITE_AMAP_KEY"
     ? (import.meta.env ? import.meta.env.VITE_AMAP_KEY : "")
-    : (import.meta.env ? import.meta.env.VITE_AMAP_SECURITY : "");
+    : name === "VITE_AMAP_SECURITY"
+      ? (import.meta.env ? import.meta.env.VITE_AMAP_SECURITY : "")
+      : (import.meta.env ? import.meta.env.VITE_AMAP_SERVICE_HOST : "");
   return typeof value === "string" ? value.trim() : "";
 }
 
 export function amapKey(): string {
   return envValue("VITE_AMAP_KEY");
+}
+
+export function amapServiceHost(): string {
+  return envValue("VITE_AMAP_SERVICE_HOST");
+}
+
+const VALID_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu;
+
+/**
+ * 校验并归一化高德服务端安全代理地址：仅接受合法的 https 域名地址，拒绝 http、裸 IP、带查询参数或用户信息。
+ */
+export function normalizeAmapServiceHost(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    if (!VALID_DOMAIN_RE.test(parsed.hostname)) return null;
+    const pathname = parsed.pathname.replace(/\/+$/u, "");
+    return `${parsed.origin}${pathname}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 生成高德 JS API 2.0 安全配置：
+ * - 优先使用合法的 `serviceHost`（Nginx / Serverless `/_AMapService` 反向代理在服务端附加 `jscode`）；
+ * - 显式配置了非法 `serviceHost` 时拒绝回退；
+ * - 未配代理时回退 `securityJsCode`（供纯静态 `gh-pages` 配合域名白名单使用）。
+ */
+export function buildAmapSecurityConfig(input: {
+  serviceHost?: string;
+  securityJsCode?: string;
+}): AmapSecurityConfig | undefined {
+  const rawHost = (input.serviceHost ?? "").trim();
+  if (rawHost) {
+    const normalized = normalizeAmapServiceHost(rawHost);
+    return normalized ? { serviceHost: normalized } : undefined;
+  }
+  const code = (input.securityJsCode ?? "").trim();
+  if (code) return { securityJsCode: code };
+  return undefined;
 }
 
 export function isAmapConfigured(): boolean {
@@ -171,9 +221,12 @@ let pending: Promise<AmapNamespace> | null = null;
 
 function inject(key: string, resolve: (namespace: AmapNamespace) => void, reject: (error: Error) => void): void {
   const scope = window as unknown as AmapWindow;
-  const security = envValue("VITE_AMAP_SECURITY");
-  // Must be assigned before the SDK script parses, otherwise the security code is ignored.
-  if (security) scope._AMapSecurityConfig = { securityJsCode: security };
+  const securityConfig = buildAmapSecurityConfig({
+    serviceHost: envValue("VITE_AMAP_SERVICE_HOST"),
+    securityJsCode: envValue("VITE_AMAP_SECURITY"),
+  });
+  // Must be assigned before the SDK script parses, otherwise the security config is ignored.
+  if (securityConfig) scope._AMapSecurityConfig = securityConfig;
 
   if (scope.AMap) {
     resolve(scope.AMap);
