@@ -16,7 +16,9 @@ import { diagnoseEmptySearch } from '../evidence/empty-search-guidance.ts';
 // Contract: run({photos:[{id,mimeType,dataUrl}], signal}) returns a structured photo report.
 window.HomeSafePhotoService = window.HomeSafePhotoService || null;
 const SAMPLE_IMAGE='samples/sample-01.jpg';
-const corpus=JSON.parse(document.getElementById('knowledge').textContent);
+const knowledge=window.HomeSafeKnowledge;
+const corpus=Array.isArray(knowledge?.records)?knowledge.records:[];
+if(!corpus.length)throw new Error('知识库未加载');
 const $=id=>document.getElementById(id);
 const icon=(name,cls='')=>`<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

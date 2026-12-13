@@ -18,6 +18,9 @@ test("build-knowledge：1057 记录、分片不超 200KB、两次构建字节一
       assert.ok(chunk.bytes <= 200 * 1024, `${chunk.path} ${chunk.bytes} > 200KB`);
     }
     assert.ok(first.manifest.searchIndex.gzipBytes < 80 * 1024);
+    assert.equal(first.manifest.corpus.records, 1057);
+    assert.ok(first.manifest.corpus.bytes > 0);
+    assert.ok(existsSync(join(dir, "kb1", "corpus.json")));
     assert.equal(JSON.stringify(first.manifest), JSON.stringify(second.manifest));
     assert.equal(
       readFileSync(join(dir, "kb1", "search-index.json"), "utf8"),

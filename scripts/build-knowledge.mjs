@@ -307,9 +307,17 @@ export function buildKnowledge({
   const searchText = jsonStable(searchIndex);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "search-index.json"), searchText, "utf8");
+  const corpusText = JSON.stringify(records);
+  const corpusMeta = {
+    path: "corpus.json",
+    bytes: byteSize(corpusText),
+    gzipBytes: gzipSync(Buffer.from(corpusText)).length,
+    sha256: sha256(corpusText),
+    records: records.length,
+  };
+  writeFileSync(join(outDir, "corpus.json"), corpusText, "utf8");
 
-  const aliasCovered = communityPayload.filter((item) => item.aliases.length > 0).length;
-  const addressCovered = communityPayload.filter((item) => item.addresses.length > 0).length;
+  const aliasCovered = communityPayload.filter((item) => item.aliases.length > 0).length;  const addressCovered = communityPayload.filter((item) => item.addresses.length > 0).length;
   const coordCovered = communityPayload.filter((item) =>
     item.recordIds.some((id) => coordsRecords[id]?.status === "resolved"),
   ).length;
@@ -344,6 +352,7 @@ export function buildKnowledge({
       gzipBytes: gzipSync(Buffer.from(searchText)).length,
       sha256: sha256(searchText),
     },
+    corpus: corpusMeta,
     districts: [...districtStats.entries()].map(([key, stats]) => {
       const [city, district] = key.split("|");
       return {
@@ -374,6 +383,7 @@ export function buildKnowledge({
     `- 坐标覆盖：${coordCovered}/${communityPayload.length}（${manifest.coverage.coords}%）`,
     `- 分片：${chunks.length}，最大 ${Math.max(...chunks.map((item) => item.bytes))} 字节`,
     `- manifest：${byteSize(manifestText)} 字节；search-index：${byteSize(searchText)} 字节 / gzip ${gzipSync(Buffer.from(searchText)).length} 字节`,
+    `- corpus：${corpusMeta.bytes} 字节 / gzip ${corpusMeta.gzipBytes} 字节`,
     "",
     "## 多记录社区 Top 20",
     "",

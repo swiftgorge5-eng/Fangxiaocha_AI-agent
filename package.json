@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "predev": "node scripts/build-knowledge.mjs",
     "build": "tsc --noEmit && vite build",
+    "prebuild": "node scripts/build-knowledge.mjs",
     "build:deploy": "node scripts/check-deploy-env.mjs && tsc --noEmit && vite build",
+    "prebuild:deploy": "node scripts/build-knowledge.mjs",
     "preview": "vite preview",
     "test": "node --test --test-isolation=none \"src/**/*.test.mjs\" \"server/**/*.test.mjs\"",
     "test:watch": "node --test --test-isolation=none --watch \"src/**/*.test.mjs\" \"server/**/*.test.mjs\"",

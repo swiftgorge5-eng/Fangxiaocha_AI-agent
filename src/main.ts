@@ -8,6 +8,7 @@
  *   window.HomeSafeLocationPicker   -> src/app/location-picker.ts
  *   window.HomeSafeSpatial          -> src/app/spatial-service.ts（坐标库空间关联）
  *   window.HomeSafeFuzzySearch      -> src/app/fuzzy-search-service.ts（小区名称模糊搜索）
+ *   window.HomeSafeKnowledge        -> src/evidence/kb-loader.ts（外置知识库）
  */
 import "./app/app.css";
 import "./app/location-picker.css";
@@ -17,14 +18,37 @@ import { installFuzzySearchService } from "./app/fuzzy-search-service.ts";
 import { installLocationPicker } from "./app/location-picker.ts";
 import { installPhotoService } from "./app/photo-service.ts";
 import { installSpatialService } from "./app/spatial-service.ts";
+import { loadKbCorpus } from "./evidence/kb-loader.ts";
 
-installPhotoService();
-installCommunityService();
-installLocationPicker();
-installFuzzySearchService();
-// 空间索引注册服务门面，实际坐标产物在首次进入带位置报告或打开地图时按需懒加载（首屏 0 额外请求）。
-installSpatialService();
+type KnowledgeWindow = Window & {
+  HomeSafeKnowledge?: { manifest: unknown; records: unknown[] };
+};
 
-// 先装好服务，再执行界面脚本：app.js 只在启动时读取一次 window.HomeSafePhotoService。
-// 用动态 import 而不是静态 import —— 静态 import 会提升到文件顶部，抢在安装之前执行。
-void import("./app/app.js");
+async function boot(): Promise<void> {
+  const status = document.getElementById("boot-status");
+  try {
+    const knowledge = await loadKbCorpus({ baseUrl: "./kb" });
+    if (!Array.isArray(knowledge.records) || knowledge.records.length === 0) {
+      throw new Error("知识库为空");
+    }
+    (window as KnowledgeWindow).HomeSafeKnowledge = knowledge;
+    status?.remove();
+  } catch (error) {
+    console.error("知识库加载失败", error);
+    if (status) status.textContent = "资料库加载失败，请刷新重试";
+    return;
+  }
+
+  installPhotoService();
+  installCommunityService();
+  installLocationPicker();
+  installFuzzySearchService();
+  // 空间索引注册服务门面，实际坐标产物在首次进入带位置报告或打开地图时按需懒加载（首屏 0 额外请求）。
+  installSpatialService();
+
+  // 先装好服务，再执行界面脚本：app.js 只在启动时读取一次 window.HomeSafePhotoService。
+  // 用动态 import 而不是静态 import —— 静态 import 会提升到文件顶部，抢在安装之前执行。
+  void import("./app/app.js");
+}
+
+void boot();
