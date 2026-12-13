@@ -17,7 +17,7 @@ test("build-knowledge：1057 记录、分片不超 200KB、两次构建字节一
     for (const chunk of first.manifest.chunks) {
       assert.ok(chunk.bytes <= 200 * 1024, `${chunk.path} ${chunk.bytes} > 200KB`);
     }
-    assert.ok(first.manifest.searchIndex.gzipBytes < 80 * 1024);
+    assert.ok(first.manifest.searchIndex.gzipBytes < 30 * 1024);
     assert.equal(first.manifest.corpus.records, 1057);
     assert.ok(first.manifest.corpus.bytes > 0);
     assert.ok(existsSync(join(dir, "kb1", "corpus.json")));
@@ -29,8 +29,9 @@ test("build-knowledge：1057 记录、分片不超 200KB、两次构建字节一
     assert.ok(existsSync(join(dir, "data1", "kb-communities.json")));
     assert.ok(existsSync(join(dir, "data1", "kb-quality.md")));
     const search = JSON.parse(readFileSync(join(dir, "kb1", "search-index.json"), "utf8"));
-    assert.ok(search.communities.every((community) => Array.isArray(community.recordIds) && community.recordIds.length > 0));
-    assert.equal(search.communities.reduce((sum, community) => sum + community.recordIds.length, 0), 1057);
+    assert.ok(search.communities.every((community) => typeof community.recordCount === "number"));
+    assert.equal(search.communities.reduce((sum, community) => sum + community.recordCount, 0), 1057);
+    assert.ok(search.communities.every((community) => !("addresses" in community) && !("chunk" in community)));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

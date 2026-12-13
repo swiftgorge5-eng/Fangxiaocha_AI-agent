@@ -307,15 +307,11 @@ export function buildKnowledge({
   const searchEntries = communityPayload.map((community) => ({
     id: community.id,
     name: community.name,
-    city: community.city,
     district: community.district,
-    addresses: community.addresses,
     aliases: community.aliases,
-    recordIds: community.recordIds,
     recordCount: community.recordCount,
     members: community.members,
     joint: community.joint,
-    chunk: community.chunk,
   }));
   const searchIndex = { schema: "fangxiaocha-kb-search/v1", communities: searchEntries };
   const searchText = jsonStable(searchIndex);

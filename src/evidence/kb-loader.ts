@@ -38,15 +38,16 @@ export interface KbRecord {
 export interface KbCommunity {
   id: string;
   name: string;
-  city: string;
+  city?: string;
   district: string;
-  addresses: string[];
-  aliases: string[];
+  addresses?: string[];
+  address?: string;
+  aliases?: string[];
   recordCount: number;
   recordIds?: string[];
   members?: string[];
   joint?: boolean;
-  chunk: string | null;
+  chunk?: string | null;
 }
 
 export interface KbCache {

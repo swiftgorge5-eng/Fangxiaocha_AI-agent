@@ -456,9 +456,9 @@ function allCorpusGroups(){
   return communities.map(community=>({
    key:community.id,
    name:community.name,
-   city:community.city,
+   city:community.city||'上海市',
    district:community.district,
-   address:(community.addresses||[])[0]||'',
+   address:community.address||(community.addresses||[])[0]||'',
    joint:!!community.joint,
    aliases:Array.isArray(community.aliases)?community.aliases:[],
    members:Array.isArray(community.members)?community.members:[],
@@ -482,8 +482,8 @@ function recordsForGroup(group){
  if(!group)return [];
  if(Array.isArray(group.records)&&group.records.length)return group.records;
  const ids=new Set(group.community?.recordIds||[]);
- if(!ids.size)return [];
- return corpus.filter(record=>ids.has(record.id));
+ if(ids.size)return corpus.filter(record=>ids.has(record.id));
+ return corpus.filter(record=>record.communityId===group.key);
 }
 async function recordsForGroupAsync(group){
  const records=recordsForGroup(group);
