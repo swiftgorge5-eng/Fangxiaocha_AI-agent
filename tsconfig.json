@@ -24,6 +24,7 @@
     "src/core",
     "src/photo",
     "src/evidence",
+    "src/agent",
     "src/vite-env.d.ts",
     "vite.config.ts"
   ]
