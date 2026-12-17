@@ -42,11 +42,30 @@ export function createPhotoObserver(options: PhotoObserverOptions = {}): PhotoOb
     normalizeObservations(parsed, photoIds, secrets));
 }
 
+// 只携带请求内的序号，不反射模型原文或图片标识。
+export class UnrelatedPhotosError extends CoreError {
+  readonly positions: number[];
+  constructor(positions: number[]) {
+    super("UNKNOWN_ERROR");
+    this.positions = positions;
+  }
+}
+
 /** 带逐图空间标签的观察器入口；本机照片分析页走这里。 */
 export function createMultiroomPhotoObserver(
   options: PhotoObserverOptions = {},
 ): (input: PhotoInput) => Promise<MultiroomPhotoResult> {
   return createObserver(options, true, (parsed, photoIds, secrets) => {
+    if (parsed && typeof parsed === "object" && "unrelatedPhotoIds" in parsed) {
+      const ids = parsed.unrelatedPhotoIds;
+      if (!Array.isArray(ids) || ids.length > photoIds.length ||
+          ids.some(id => !photoIds.includes(id)) || new Set(ids).size !== ids.length) {
+        throw new CoreError("UNKNOWN_ERROR");
+      }
+      if (ids.length) {
+        throw new UnrelatedPhotosError(photoIds.flatMap((id, i) => ids.includes(id) ? [i + 1] : []));
+      }
+    }
     const photoRooms = normalizePhotoRooms(parsed, photoIds);
     return {
       ...normalizeObservations(parsed, photoIds, secrets),

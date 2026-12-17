@@ -1,7 +1,7 @@
 /**
  * C 模块对外入口。只暴露观察器与只读常量，不导出测试辅助文件。
  */
-export { createPhotoObserver, createMultiroomPhotoObserver } from "./observer.ts";
+export { UnrelatedPhotosError, createPhotoObserver, createMultiroomPhotoObserver } from "./observer.ts";
 export type { PhotoRoom, Room } from "./prompt.ts";
 export type { CrossRoomEvidence, CrossRoomObservation, MultiroomPhotoResult } from "./validate.ts";
 export type { PhotoObserver, PhotoObserverOptions } from "./observer.ts";
