@@ -25,7 +25,8 @@ import { parseHistoricalLibrary, lintLibrary } from "../src/evidence/parser.ts";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
 const SOURCE = join(ROOT, "RAG", "小区历史问题.md");
-const COORDS = join(HERE, "kb-coords.json");
+/** 自己的坐标文件优先；队友分支 (#14) 的 community-coords.json 存在时自动兼容。 */
+const COORDS_CANDIDATES = [join(HERE, "kb-coords.json"), join(ROOT, "data", "community-coords.json")];
 const MAX_CHUNK_BYTES = 200 * 1024;
 const MANIFEST_GZIP_BUDGET = 80 * 1024;
 
@@ -58,13 +59,39 @@ async function createPinyin() {
   }
 }
 
-function loadCoordinates() {
-  if (!existsSync(COORDS)) return {};
-  try {
-    return JSON.parse(readFileSync(COORDS, "utf8"));
-  } catch {
-    return {};
+/**
+ * 兼容两种坐标格式：
+ *   1) 本模块自己用的扁平表 { "SH043": [lng, lat] }
+ *   2) #14 分支的 community-coords/v1 { records: { "SH043": { lng, lat, status } } }
+ */
+function normalizeCoordinates(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const source = raw.records && typeof raw.records === "object" ? raw.records : raw;
+  const normalized = {};
+  for (const [id, value] of Object.entries(source)) {
+    if (Array.isArray(value) && value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1])) {
+      normalized[id] = [value[0], value[1]];
+    } else if (value && typeof value === "object" && Number.isFinite(value.lng) && Number.isFinite(value.lat)) {
+      normalized[id] = [value.lng, value.lat];
+    }
   }
+  return normalized;
+}
+
+function loadCoordinates() {
+  for (const file of COORDS_CANDIDATES) {
+    if (!existsSync(file)) continue;
+    try {
+      const parsed = normalizeCoordinates(JSON.parse(readFileSync(file, "utf8")));
+      if (Object.keys(parsed).length > 0) {
+        console.log(`坐标来源：${file}（${Object.keys(parsed).length} 条）`);
+        return parsed;
+      }
+    } catch {
+      /* 坏文件直接跳过，不阻断构建 */
+    }
+  }
+  return {};
 }
 
 function recordPayload(record) {
