@@ -80,9 +80,13 @@ export interface RagOptions {
 export interface NearbyHit {
   id: string;
   communityName: string;
+  city: string;
   district: string;
   /** 与选点的球面直线距离（米）。 */
   distanceM: number;
+  /** 同一小区的全部记录编号；界面按小区展示时不再重复出现。 */
+  recordIds: string[];
+  recordCount: number;
 }
 
 function toleranceIdentity(record: HistoricalRecord, queryKey: string, options: RagOptions): boolean {
@@ -237,21 +241,37 @@ export function createHistoricalRag(markdown: string, options: RagOptions = {}):
     },
     nearby(point, radiusM) {
       const radius = radiusM ?? options.nearbyRadiusM ?? 500;
-      const hits: NearbyHit[] = [];
+      // 同一小区可能有多条历史记录（如虹城公寓 SH049/SH506），按小区聚合后只展示一次。
+      const byCommunity = new Map<string, NearbyHit>();
       for (const record of records) {
         const coordinate = coordinates[record.metadata.id];
         if (!coordinate) continue;
         const distance = haversineMeters(point.lng, point.lat, coordinate[0], coordinate[1]);
-        if (distance <= radius) {
-          hits.push({
-            id: record.metadata.id,
-            communityName: record.metadata.entity_name,
-            district: record.metadata.district,
-            distanceM: Math.round(distance),
+        if (distance > radius) continue;
+        const meta = record.metadata;
+        const key = [city(meta.city), district(meta.district), normalize(meta.entity_name)].join("|");
+        const meters = Math.round(distance);
+        const existing = byCommunity.get(key);
+        if (!existing) {
+          byCommunity.set(key, {
+            id: meta.id,
+            communityName: meta.entity_name,
+            city: meta.city,
+            district: meta.district,
+            distanceM: meters,
+            recordIds: [meta.id],
+            recordCount: 1,
           });
+          continue;
+        }
+        existing.recordIds.push(meta.id);
+        existing.recordCount += 1;
+        if (meters < existing.distanceM) {
+          existing.distanceM = meters;
+          existing.id = meta.id;
         }
       }
-      return hits.sort((a, b) => a.distanceM - b.distanceM).slice(0, 20);
+      return [...byCommunity.values()].sort((a, b) => a.distanceM - b.distanceM).slice(0, 20);
     },
   };
 }

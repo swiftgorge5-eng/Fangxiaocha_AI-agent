@@ -103,3 +103,25 @@ test("Haversine 基线：相距 0.0016 度纬度约 178 米", () => {
   const distance = haversineMeters(121.4425, 31.2462, 121.4425, 31.2478);
   assert.ok(distance > 170 && distance < 185, `实得 ${distance.toFixed(1)} 米`);
 });
+
+test("同一小区多条记录只返回一次，并保留全部记录编号", () => {
+  // 虹城公寓在真实库中有 SH049 / SH506 两条记录
+  const dup = createHistoricalRag(markdown, {
+    coordinates: { SH049: [121.42, 31.22], SH506: [121.4204, 31.2204] },
+  });
+  const hits = dup.nearby({ lng: 121.42, lat: 31.22 });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].communityName, "虹城公寓");
+  assert.equal(hits[0].recordCount, 2);
+  assert.deepEqual([...hits[0].recordIds].sort(), ["SH049", "SH506"]);
+});
+
+test("不同小区按距离升序排列，最近的记录编号作为锚点", () => {
+  const mixed = createHistoricalRag(markdown, {
+    coordinates: { SH049: [121.4202, 31.2202], SH043: [121.4225, 31.2225] },
+  });
+  const hits = mixed.nearby({ lng: 121.42, lat: 31.22 });
+  assert.equal(hits.length, 2);
+  assert.ok(hits[0].distanceM <= hits[1].distanceM);
+  assert.equal(hits[0].communityName, "虹城公寓");
+});
