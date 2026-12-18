@@ -63,7 +63,24 @@ export function normalizePhotoRooms(
   const root = asRecord(parsed);
   const allowed = new Set(photoIds);
   const roomsById = new Map<string, Room>();
-  for (const row of Array.isArray(root?.photoRooms) ? root.photoRooms : []) {
+  // 真实模型偶尔会把 photoRooms 嵌进 observations 的每一行；
+  // 只接受 photoId 与所属 observation 一致且合法的嵌套标签，避免跨照片污染。
+  const nestedRooms = Array.isArray(root?.observations)
+    ? root.observations.flatMap(row => {
+        const record = asRecord(row);
+        if (!record || typeof record.photoId !== "string" || !allowed.has(record.photoId)) return [];
+        if (!Array.isArray(record.photoRooms)) return [];
+        return record.photoRooms.filter(entry => {
+          const roomRecord = asRecord(entry);
+          return roomRecord !== null && roomRecord.photoId === record.photoId;
+        });
+      })
+    : [];
+  const roomRows = [
+    ...(Array.isArray(root?.photoRooms) ? root.photoRooms : []),
+    ...nestedRooms,
+  ];
+  for (const row of roomRows) {
     const record = asRecord(row);
     if (!record || typeof record.photoId !== "string" || !allowed.has(record.photoId) || !isRoom(record.room)) continue;
     const previous = roomsById.get(record.photoId);
