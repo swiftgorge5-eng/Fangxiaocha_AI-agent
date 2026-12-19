@@ -33,7 +33,10 @@ interface ServiceInput {
   signal?: AbortSignal;
 }
 
-interface ReportObservation {
+// Preserve structured provenance alongside display text for newly saved reports.
+type ObservationMeta = Pick<PhotoObservationResult["observations"][number], "category" | "state">;
+
+interface ReportObservation extends ObservationMeta {
   type: "risk" | "pending" | "unassessable";
   title: string;
   phenomenon: string;
@@ -42,7 +45,7 @@ interface ReportObservation {
   photoIndex: number;
 }
 
-interface ReportVisible {
+interface ReportVisible extends ObservationMeta {
   title: string;
   text: string;
   photoIndex: number;
@@ -183,15 +186,19 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
     const copy = CATEGORY_COPY[row.category];
     const where = photos[photoIndex]?.room?.trim() || photos[photoIndex]?.name?.trim() || `照片 ${photoIndex + 1}`;
     const evidence = row.evidence.filter(Boolean).join("；") || "画面中看不到足以判断这一项的内容。";
+    const meta: ObservationMeta = {
+      category: row.category, state: row.evidence.some(item => item.trim()) ? row.state : "unknown",
+    };
 
     if (row.state === "present") {
       // 采光项即使“可见”也不是风险，只作为可见事实记录。
       if (row.category === "daylight_cue") {
-        visible.push({ title: `${where} · ${copy.label}`, text: evidence, photoIndex });
+        visible.push({ ...meta, title: `${where} · ${copy.label}`, text: evidence, photoIndex });
         continue;
       }
       // present 表示画面中确有可见迹象；原因未知时保留现象与对应核查动作。
       observations.push({
+        ...meta,
         type: "pending",
         title: `${where} · ${copy.label}`,
         phenomenon: evidence,
@@ -204,6 +211,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
 
     if (row.state === "absent") {
       visible.push({
+        ...meta,
         title: `${where} · 未见${copy.label}`,
         text: `${evidence}（只代表这张照片的画面，不等于现场不存在。）`,
         photoIndex,
@@ -213,6 +221,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
 
     // unknown（含自动补齐）只说明画面限制，不计待核实，也不进入现场清单。
     limitations.push({
+      ...meta,
       type: "unassessable",
       title: `${where} · ${copy.label}无法判断`,
       phenomenon: evidence,
