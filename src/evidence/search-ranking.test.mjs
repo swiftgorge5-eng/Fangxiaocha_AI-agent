@@ -25,3 +25,12 @@ test("首字母完全相等优先于首字母前缀", () => {
   ]);
   assert.equal(index.search("pjyc")[0]?.entry.id, "short");
 });
+
+test("指定城市时排除城市不明的小区", () => {
+  const index = createFuzzySearchIndex([
+    { id: "missing", name: "紫竹花苑" },
+    { id: "sh", name: "紫竹花苑", city: "上海市" },
+  ]);
+  assert.equal(index.search("紫竹花苑").length, 2);
+  assert.deepEqual(index.search("紫竹花苑", { city: "上海" }).map(row => row.entry.id), ["sh"]);
+});

@@ -119,3 +119,29 @@ test("取消订阅后不再回调", async () => {
     stub.restore();
   }
 });
+
+test("第一次失败后，读状态不会循环重试，显式重试可以恢复并复用请求", async () => {
+  const { installSpatialService } = await import("../app/spatial-service.ts");
+  const previous = globalThis.window;
+  globalThis.window = {};
+  const stub = stubFetch(() => stub.calls() === 1
+    ? new Response("missing", { status: 404 })
+    : Response.json(ARTIFACT));
+  try {
+    resetSpatialForTest();
+    const service = installSpatialService();
+    const states = [];
+    service.onChange(() => states.push(service.status()));
+    assert.equal(await service.ready(), false);
+    assert.equal(service.status(), "unavailable");
+    assert.equal(stub.calls(), 1);
+    assert.deepEqual(await Promise.all([service.ready(), service.ready()]), [true, true]);
+    assert.deepEqual(states, ["unavailable", "ready"]);
+    assert.equal(stub.calls(), 2);
+    assert.equal(service.nearby(QUERY)[0].recordId, "SH016");
+  } finally {
+    stub.restore();
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+});

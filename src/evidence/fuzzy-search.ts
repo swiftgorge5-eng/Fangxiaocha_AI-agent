@@ -605,7 +605,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       const results: RankedCandidate[] = [];
 
       for (const item of indexed) {
-        if (filterCity && item.normCity && item.normCity !== filterCity) {
+        if (filterCity && item.normCity !== filterCity) {
           continue;
         }
         if (filterDistrict && item.normDistrict !== filterDistrict) {

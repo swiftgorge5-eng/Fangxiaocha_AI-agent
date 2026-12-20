@@ -42,6 +42,7 @@ export function primeSpatial(): Promise<SpatialIndex | null> {
     attempt = loadCoords().then((index) => {
       snapshot = index;
       status = index ? "ready" : "unavailable";
+      if (!index) attempt = null;
       notify();
       return index;
     });

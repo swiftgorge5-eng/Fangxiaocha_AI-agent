@@ -750,7 +750,7 @@ function chooseCandidate(index){const group=state.results[index];if(!group)retur
 function openSpatialRecord(recordId,originOverride=null){
  const seed=corpusRecordById(recordId);
  if(!seed){toast('未找到这条历史记录');return;}
- const records=corpus.filter(item=>item.city===seed.city&&item.district===seed.district&&item.entity_name===seed.entity_name);
+ const records=corpus.filter(item=>item.city===seed.city&&item.district===seed.district&&item.entity_name===seed.entity_name&&(item.address||'')===(seed.address||''));
  const groupRecords=records.length?records:[seed];
  const origin=originOverride||(state.pickedLocation?{...state.pickedLocation}:(state.report?.spatialOrigin||state.report?.location?{...(state.report.spatialOrigin||state.report.location)}:null));
  const report={id:uid(),type:'community',title:seed.entity_name+' · 历史问题',name:seed.entity_name,city:seed.city,district:seed.district,address:seed.address,location:null,spatialOrigin:origin,items:structuredClone(groupRecords),createdAt:new Date().toISOString(),summary:groupRecords[0].issue_summary};
@@ -1491,7 +1491,7 @@ case 'close-sample-room':
   // 优先复用本地坐标库（0 额外高德地理编码请求、秒开且绝不同名串区）
   const spatial=window.HomeSafeSpatial;
   if(spatial&&typeof spatial.locateRecord==='function'&&picker.openViewer&&Array.isArray(report.items)){
-   if(spatial.status?.()==='loading'&&typeof spatial.ready==='function')await spatial.ready();
+   if(spatial.status?.()!=='ready'&&typeof spatial.ready==='function')await spatial.ready();
    let anchor=null;
    for(const item of report.items){
     if(item?.id){anchor=spatial.locateRecord(item.id);if(anchor)break;}
@@ -1629,6 +1629,10 @@ window.addEventListener('beforeprint',()=>{printDetails=[...document.querySelect
 window.addEventListener('afterprint',()=>{printDetails.forEach(d=>d.open=false);printDetails=[];});
 // 空间索引是异步加载的：就绪后如果正停在报告页或选点搜索结果页，补渲染一次，让「正在匹配…」变成结果。
 if(window.HomeSafeSpatial&&typeof window.HomeSafeSpatial.onChange==='function'){
+ window.addEventListener('online',()=>{
+  const spatial=window.HomeSafeSpatial;
+  if(spatial.status()==='unavailable')void spatial.ready();
+ });
  window.HomeSafeSpatial.onChange(()=>{
   if((state.page==='report'&&state.report)||(state.page==='search'&&state.pickedLocation))render();
  });

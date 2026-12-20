@@ -39,11 +39,9 @@ export interface SpatialService {
 }
 
 export function installSpatialService(): SpatialService {
-  let started: Promise<unknown> | null = null;
-
-  function ensurePrimed(): Promise<unknown> {
-    if (!started) started = primeSpatial();
-    return started;
+  function ensurePrimed(): void {
+    // Do not retry during a failed load's render notification. ready() retries explicitly.
+    if (spatialStatus() === "idle") void primeSpatial();
   }
 
   const service: SpatialService = {
@@ -55,7 +53,7 @@ export function installSpatialService(): SpatialService {
       const runtime = spatialStatus();
       return runtime === "ready" ? "ready" : runtime === "unavailable" ? "unavailable" : "loading";
     },
-    ready: async () => Boolean(await ensurePrimed()),
+    ready: async () => Boolean(await primeSpatial()),
     nearby: (query) => {
       void ensurePrimed();
       return findNearbySync(query);
