@@ -1,3 +1,4 @@
+import { photoBuildGuard } from "./server/photo-build-guard.mjs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { createPhotoApiPlugin } from "./server/photo-api.mjs";
 import { serveSpatialCoordsArtifact } from "./tools/coords/vite-plugin.mjs";
@@ -8,6 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: "./",
     plugins: [
+      photoBuildGuard(env.DEEPSEEK_API_KEY),
       createPhotoApiPlugin({ apiKey: env.DEEPSEEK_API_KEY }),
       serveSpatialCoordsArtifact() as Plugin,
     ],
