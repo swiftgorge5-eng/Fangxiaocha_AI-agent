@@ -73,6 +73,34 @@ test("附近住宅超过 200 米就不采用", () => {
   assert.equal(place.communityName, "");
 });
 
+test("两字地标 AOI（张园）无同名住宅 POI 时不当小区名；两字住宅 AOI（鎏园）同名时仍按 area", () => {
+  const landmark = resolvePlace(
+    {
+      formattedAddress: "上海市静安区威海路",
+      addressComponent: { city: "上海市", district: "静安区" },
+      aois: [{ name: "张园" }],
+      pois: [],
+    },
+    [{ name: "甲秀里", distance: 161, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(landmark);
+  assert.equal(landmark.precision, "nearby");
+  assert.equal(landmark.communityName, "甲秀里");
+
+  const residential = resolvePlace(
+    {
+      formattedAddress: "上海市宝山区",
+      addressComponent: { city: "上海市", district: "宝山区" },
+      aois: [{ name: "鎏园" }],
+      pois: [],
+    },
+    [{ name: "鎏园", distance: 10, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(residential);
+  assert.equal(residential.precision, "area");
+  assert.equal(residential.communityName, "鎏园");
+});
+
 test("AOI 是企业广场/易园时，不把园区当小区：退到附近住宅 POI", () => {
   const place = resolvePlace(
     {

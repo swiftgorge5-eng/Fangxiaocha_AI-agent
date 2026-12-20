@@ -103,7 +103,8 @@ export function needsFallbackPlaceSearch(
   if (withCoords.length === 0) return true;
 
   // 一个点可能落在多个 AOI 里（如「长海一村」「长海二村」同时命中）；任一住宅 AOI 有同名 POI 即算验证通过。
-  const residentialAois = aoiNamesOf(regeocode).filter(looksResidential);
+  // 两字地标（张园）不按住宅 AOI 处理，避免为了它多发 PlaceSearch 或误命名。
+  const residentialAois = aoiNamesOf(regeocode).filter((name) => [...name].length >= 3 && looksResidential(name));
   if (residentialAois.length > 0) {
     const verified = withCoords.some(
       (hit) => (hit.distance ?? Infinity) <= AREA_MATCH_RADIUS_M

@@ -229,7 +229,10 @@ export function resolvePlace(
       break;
     }
   }
-  const residentialAoi = aoiMatch?.name ?? aoiCandidates.find((name) => looksResidential(name)) ?? "";
+  // 两字地标（如「张园」）单凭「园」后缀不足以当小区；只有与住宅 POI 同名时才算 area。
+  const residentialAoi = aoiMatch?.name
+    ?? aoiCandidates.find((name) => [...name].length >= 3 && looksResidential(name))
+    ?? "";
   if (residentialAoi) {
     return {
       ...base,
