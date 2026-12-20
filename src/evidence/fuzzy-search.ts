@@ -657,7 +657,8 @@ function isSuffixOnlyFallback(base: string, fallback: string): boolean {
 function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): NormalizedTerm[] {
   const start = term.normalized;
   // 带「小区」等显式后缀时允许回退到两字名（张园小区 → 张园）；否则至少三字，避免「浦东机场 → 机场」。
-  const minLen = QUERY_GENERIC_SUFFIX_RE.test(start) ? 2 : 3;
+  // 全拼查询至少保留 5 个字母：避免 huijiayuan（无此小区）被剥成 hui 后误召回一批汇/惠系小区。
+  const minLen = term.isLatinOnly ? 5 : (QUERY_GENERIC_SUFFIX_RE.test(start) ? 2 : 3);
   const accepted = (value: string): boolean =>
     value.length >= minLen
     && value !== start

@@ -111,6 +111,19 @@ test("全拼末尾多写 xiaoqu 等通用后缀：可回退到小区全拼", () 
   assert.equal(py.search("pudongshangjingyuan", { city: "上海" })[0]?.entry.id, "shangjing");
   assert.deepEqual(py.search("shanghaixiaoqu", { city: "上海" }), []);
   assert.deepEqual(py.search("pudongxiaoqu", { city: "上海" }), []);
+
+  // 没有此小区时，不能把 huijiayuan 剥成 hui 后误召回汇/惠系小区
+  const noHui = createFuzzySearchIndex([
+    { id: "hui", name: "汇成花园", city: "上海市", district: "徐汇区" },
+  ]);
+  assert.deepEqual(noHui.search("huijiayuan", { city: "上海" }), []);
+
+  // shanghai + 市京一村 vs shanghaishi + 境一村：优先完整全拼「市京一村 shijingyicun」
+  const ambiguity = createFuzzySearchIndex([
+    { id: "shijing", name: "市京一村", city: "上海市", district: "杨浦区" },
+    { id: "gaojing", name: "高境一村", city: "上海市", district: "宝山区" },
+  ]);
+  assert.equal(ambiguity.search("shanghaishijingyicun", { city: "上海" })[0]?.entry.id, "shijing");
 });
 
 test("原始命中路径不受回退影响：exact / contains / 别名排序保持", () => {
