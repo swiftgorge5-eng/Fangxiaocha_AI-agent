@@ -22,6 +22,19 @@ test("高亮：首字母命中优先于“首音节前缀”，不把“上海�
   assert.deepEqual(marked(highlightMatchedText("上海花园", "shangh")), ["上海"]);
 });
 
+test("搜索-高亮契约：首字母查询命中的结果，高亮覆盖相同字符", () => {
+  const idx = createFuzzySearchIndex([
+    { id: "sh", name: "上海大花园小区", city: "上海市", district: "杨浦区" },
+    { id: "ch", name: "长宏新苑", city: "上海市", district: "徐汇区" },
+  ]);
+  const shHit = idx.search("sh").find((m) => m.entry.id === "sh");
+  assert.equal(shHit?.reason, "pinyin_initials");
+  assert.deepEqual(marked(highlightMatchedText("上海大花园小区", "sh")), ["上海"]);
+  const chHit = idx.search("ch").find((m) => m.entry.id === "ch");
+  assert.equal(chHit?.reason, "pinyin_initials");
+  assert.deepEqual(marked(highlightMatchedText("长宏新苑", "ch")), ["长宏"]);
+});
+
 test("高亮：罗马数字经 NFKC 展开后不错位", () => {
   assert.deepEqual(marked(highlightMatchedText("紫竹花苑Ⅱ期", "zzhyiiq")), ["紫竹花苑Ⅱ期"]);
 });

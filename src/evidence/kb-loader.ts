@@ -178,6 +178,7 @@ function assertSafeRelativePath(path: unknown, label: string): string {
     decoded.includes("\\") ||
     decoded.includes("?") ||
     decoded.includes("#") ||
+    /[\u0000-\u001f\u007f]/u.test(decoded) ||
     decoded.startsWith("/") ||
     decoded.startsWith("\\") ||
     /^[a-z][a-z0-9+.-]*:/iu.test(decoded)

@@ -40,6 +40,7 @@ test("manifest 路径含 .. / 绝对路径 / 协议 / 编码穿越：直接拒�
     "%252e%252e/secret.json",
     "chunks/..%5csecret.json",
     "corpus.json?x=1",
+    "corpus%00.json",
   ]) {
     const fetchImpl = async () => respond(manifest({ corpus: { path: bad, sha256: sha(records), records: 1 } }));
     await assert.rejects(() => loadKbCorpus({ baseUrl: "https://e.com/kb", fetchImpl, cache: memCache() }), /不安全/, bad);
