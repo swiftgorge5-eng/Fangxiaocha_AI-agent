@@ -86,6 +86,26 @@ test("带楼栋/楼层/房间噪音的标签可回退到小区名，但纯门牌
   assert.deepEqual(addrOnly.search("控江路1455弄2号", { city: "上海" }), []);
 });
 
+test("全拼末尾多写 xiaoqu 等通用后缀：可回退到小区全拼", () => {
+  const py = createFuzzySearchIndex([
+    { id: "shangjing", name: "尚景园", city: "上海市", district: "闵行区" },
+    { id: "jingyu", name: "晶寓小区", city: "上海市", district: "浦东新区" },
+  ]);
+  assert.equal(py.search("shangjingyuanxiaoqu", { city: "上海" })[0]?.entry.id, "shangjing");
+  assert.equal(py.search("jingyuxiaoquxiaoqu", { city: "上海" })[0]?.entry.id, "jingyu");
+  // base 本身就是精确全拼时保持原命中
+  assert.equal(py.search("jingyuxiaoqu", { city: "上海" })[0]?.entry.id, "jingyu");
+  // 纯后缀「yayuan（雅苑）」无主体，不误召回
+  assert.deepEqual(py.search("yayuan", { city: "上海" }), []);
+
+  // 回退时不能被更激进的剥离（xincheng）用同分结果盖掉「xinchenghuayuan」的首个回退
+  const mixed = createFuzzySearchIndex([
+    { id: "garden", name: "新城花园", city: "上海市", district: "松江区" },
+    { id: "no62", name: "新城62号", city: "上海市", district: "松江区" },
+  ]);
+  assert.equal(mixed.search("xinchenghuayuanxiaoqu", { city: "上海" })[0]?.entry.id, "garden");
+});
+
 test("原始命中路径不受回退影响：exact / contains / 别名排序保持", () => {
   const exact = idx.search("静安新城", { city: "上海" })[0];
   assert.equal(exact?.entry.id, "jingan");

@@ -553,6 +553,8 @@ const QUERY_GENERIC_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公
  * 必须含「号楼/楼/栋/幢/单元/室/层/户/座」之一；裸「XX路1455弄2号」不剥，避免把真实门牌地址拆成路名。
  */
 const QUERY_NOISE_SUFFIX_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)?(?:[0-9]+|[一二三四五六七八九十百]+)?(?:号楼|楼|栋|幢|单元|室|层|户|座).*$/u;
+/** 全拼查询末尾多写的通用后缀：shangjingyuanxiaoqu → shangjingyuan。 */
+const QUERY_LATIN_SUFFIX_RE = /(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|gongyu|mingyuan)$/u;
 
 interface QueryPrefixSets {
   city: readonly string[];
@@ -614,7 +616,7 @@ function isSuffixOnlyFallback(base: string, fallback: string): boolean {
   if (!base.startsWith(fallback) || base === fallback) return false;
   let rest = base.slice(fallback.length);
   for (let round = 0; round < 4 && rest; round += 1) {
-    const next = rest.replace(QUERY_GENERIC_SUFFIX_RE, "");
+    const next = rest.replace(QUERY_GENERIC_SUFFIX_RE, "").replace(QUERY_LATIN_SUFFIX_RE, "");
     if (next === rest) break;
     rest = next;
   }
@@ -662,6 +664,9 @@ function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): No
 
     const noiseStripped = current.value.replace(QUERY_NOISE_SUFFIX_RE, "");
     if (noiseStripped !== current.value) enqueue(noiseStripped, 1);
+
+    const latinSuffixStripped = current.value.replace(QUERY_LATIN_SUFFIX_RE, "");
+    if (latinSuffixStripped !== current.value) enqueue(latinSuffixStripped, 1);
 
     const cityPrefix = longestPrefixOf(current.value, prefixes.city);
     if (cityPrefix) enqueue(current.value.slice(cityPrefix.length), 2);
@@ -736,7 +741,9 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       let attemptNo = 0;
       let baseHadResults = false;
       let baseTopScore = -1;
+      let baseExactPinyin = false;
       let bestTopScore = -1;
+      let bestAttemptNo = -1;
       let bestResults: FuzzySearchMatch<T>[] | null = null;
       for (const term of attempts) {
       const q = term.normalized;
@@ -993,14 +1000,28 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           baseHadResults = true;
           baseTopScore = topScore;
           if (topScore >= 90) return mapped;
+          // 记录 base 命中的是否本身就是精确全拼（如「晶寓小区」查 jingyuxiaoqu）；
+          // 是的话，回退去掉 xiaoqu 后同分也不能抢走它。
+          baseExactPinyin = term.isLatinOnly && [
+            results[0].entry.name,
+            ...(results[0].entry.aliases ?? []),
+            ...(results[0].entry.members ?? []),
+          ].some((name) => typeof name === "string" && toPinyin(name).full === baseTerm.normalized);
           // 原始查询只有 contains/形近/弱匹配时先保留它；后续回退结果必须更强才会覆盖。
           bestTopScore = topScore;
+          bestAttemptNo = 0;
           bestResults = mapped;
-        } else if (topScore > bestTopScore && (!baseHadResults
-          || (topScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized))))) {
+        } else if (
+          (topScore > bestTopScore && (!baseHadResults
+            || (topScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized)))))
+          // 全拼末尾多写 xiaoqu、base 不是精确全拼时，同分只替换「最初的 base 结果」；不拿更激进的剥离结果盖掉前一个回退。
+          || (topScore === bestTopScore && topScore < 80 && bestAttemptNo === 0 && term.isLatinOnly && !baseExactPinyin
+            && isSuffixOnlyFallback(baseTerm.normalized, term.normalized))
+        ) {
           // 已有 contains/形近(>=80) 命中时，只有「原查询去末尾小区/花园后缀」得到的 exact/alias 才能覆盖；
           // 避免「上海大花园」被剥成「大花园」后抢走「上海大花园小区」的 contains；同时让「榴云新村小区」优先于长工程名。
           bestTopScore = topScore;
+          bestAttemptNo = attemptNo;
           bestResults = mapped;
         }
         if (bestTopScore === 100) break;
