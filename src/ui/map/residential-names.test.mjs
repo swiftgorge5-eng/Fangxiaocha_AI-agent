@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { looksResidential, isResidentialPoi } from "./reverse.ts";
 
@@ -6,6 +6,18 @@ test("真实小区名带期数/方位/地块/括号尾巴也算住宅", () => {
   for (const n of ["中远两湾城三期", "粤秀名邸", "金华苑南区", "宝林六村西块", "馨家园C1（七）", "公园世家", "盛世宝邸", "海尚明城", "玉兰香苑二期 A 块", "莱茵半岛"]) {
     assert.equal(looksResidential(n), true, n);
   }
+});
+
+test("两个方位字的地块与楼栋形态（西南块/多层/大楼）也能识别为住宅", () => {
+  for (const n of [
+    "呼玛一村西南块", "呼玛一村东北块", "呼玛一村东南块", "呼玛一村西北块",
+    "宝钢十村多层", "通河二村大楼", "宝钢五村大楼",
+  ]) {
+    assert.equal(looksResidential(n), true, n);
+  }
+  // 只有裸「大楼」、没有村/苑等住宅主体时仍不擅自认定
+  assert.equal(looksResidential("友谊大楼"), false);
+  assert.equal(looksResidential("农机大楼"), false);
 });
 
 test("商场/政府/停车场/商城/公园本体/通用工程名仍然不算住宅", () => {
