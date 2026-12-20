@@ -167,3 +167,34 @@ test("非法方法与非法输入均为安全 4xx，且不调用上游", async (
   });
   assert.equal(upstreamCalls, 0);
 });
+
+test("无关照片：单图和混合批次均只返回本次照片序号，不生成报告", async () => {
+  for (const batch of [photos, [...photos, { ...photos[0], id: "p2" }]]) {
+    let calls = 0;
+    await withServer({
+      apiKey: TEST_KEY,
+      fetchImpl: async () => {
+        calls++;
+        return okUpstream(JSON.stringify({ unrelatedPhotoIds: [batch.at(-1).id], detail: TEST_KEY }));
+      },
+    }, async url => {
+      const response = await post(url, { photos: batch });
+      assert.equal(response.status, 422);
+      assert.deepEqual(await response.json(), { code: "UNRELATED_PHOTOS", positions: [batch.length] });
+      assert.equal(calls, 1);
+    });
+  }
+});
+
+test("无关照片：模型给出未知、重复或错误类型的标识时不误报具体照片", async () => {
+  for (const unrelatedPhotoIds of [[TEST_KEY], ["p1", "p1"], "p1"]) {
+    await withServer({
+      apiKey: TEST_KEY,
+      fetchImpl: async () => okUpstream(JSON.stringify({ unrelatedPhotoIds })),
+    }, async url => {
+      const response = await post(url);
+      assert.equal(response.status, 502);
+      assert.equal((await response.json()).code, "UPSTREAM_FAILED");
+    });
+  }
+});

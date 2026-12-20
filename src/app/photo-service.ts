@@ -98,19 +98,51 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
   return { id: photo.id, mimeType: match[1], data: match[2] };
 }
 
+const UNRELATED_FALLBACK_MESSAGE = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
+
 const API_ERROR_MESSAGES: Record<string, string> = {
   SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
   UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
   UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
   INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
   PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
+  UNRELATED_PHOTOS: UNRELATED_FALLBACK_MESSAGE,
 };
 
-async function responseError(response: Response): Promise<Error> {
+export function unrelatedErrorMessage(payload: unknown, count: number): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const record = payload as { code?: unknown; positions?: unknown };
+  if (record.code !== "UNRELATED_PHOTOS") return null;
+  const positions = record.positions;
+  if (!Array.isArray(positions) || positions.length === 0 || positions.length > count) {
+    return UNRELATED_FALLBACK_MESSAGE;
+  }
+  if (!positions.every(n => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= count)) {
+    return UNRELATED_FALLBACK_MESSAGE;
+  }
+  if (new Set(positions).size !== positions.length) return UNRELATED_FALLBACK_MESSAGE;
+  const sorted = [...positions].sort((a, b) => a - b);
+  const keptSuffix = sorted.length < count ? "其他照片已保留。" : "";
+  return `第 ${sorted.join("、")} 张照片可能与房源无关，请移除或替换后重试。${keptSuffix}`;
+}
+
+async function responseError(response: Response, count: number): Promise<Error> {
   let code = "";
+  let payload: unknown = null;
   try {
-    const payload = await response.json() as { code?: unknown };
-    if (typeof payload.code === "string") code = payload.code;
+    payload = await response.json();
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+      const record = payload as { code?: unknown };
+      if (response.status === 422 && record.code === "UNRELATED_PHOTOS") {
+        const message = unrelatedErrorMessage(payload, count);
+        if (message) {
+          const error = new Error(message) as Error & { code?: string };
+          error.code = "UNRELATED_PHOTOS";
+          return error;
+        }
+      }
+      if (typeof record.code === "string") code = record.code;
+    }
   } catch {
     // A static host or unavailable local middleware need not return JSON.
   }
@@ -285,7 +317,7 @@ export function installPhotoService(): HomeSafePhotoService {
         if (error instanceof Error && error.name === "AbortError") throw error;
         throw new Error("本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
       }
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) throw await responseError(response, photos.length);
 
       let result: unknown;
       try {

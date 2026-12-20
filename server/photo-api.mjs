@@ -1,5 +1,5 @@
 import { CoreError } from "../src/core/errors.ts";
-import { createMultiroomPhotoObserver } from "../src/photo/index.ts";
+import { UnrelatedPhotosError, createMultiroomPhotoObserver } from "../src/photo/index.ts";
 
 export const PHOTO_API_PATH = "/api/photo-observations";
 
@@ -135,6 +135,10 @@ export function createPhotoApiHandler({ apiKey = "", fetchImpl, timeoutMs = 120_
       if (!controller.signal.aborted) sendJson(res, 200, result);
     } catch (error) {
       if (controller.signal.aborted || res.destroyed) return;
+      if (error instanceof UnrelatedPhotosError) {
+        sendJson(res, 422, { code: "UNRELATED_PHOTOS", positions: error.positions });
+        return;
+      }
       if (error instanceof ApiError) sendError(res, error);
       else sendError(res, upstreamError(error));
     } finally {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport } from "./photo-service.ts";
+import { buildReport, unrelatedErrorMessage } from "./photo-service.ts";
 import { verificationObservations } from "./verification.ts";
 import { normalizeObservations, SAFE_UNKNOWN_REASON } from "../photo/validate.ts";
 
@@ -227,4 +227,26 @@ test("不限空间上传时：报告标题优先展示模型识别出的中文�
   assert.equal(report.observations[0].title, "厨房 · 潮湿、水渍或霉斑");
   assert.equal(report.visible[0].title, "厨房 · 自然采光线索");
   assert.equal(report.limitations[0].title, "IMG_20261206_1521.jpg · 隔断、拼接或加建无法判断");
+});
+
+test("无关照片 positions：单图/全部无关不提示其他照片已保留，乱序按升序展示", () => {
+  const single = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [1] }, 1);
+  assert.equal(single, "第 1 张照片可能与房源无关，请移除或替换后重试。");
+  assert.ok(!single.includes("其他照片已保留"));
+
+  const all = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [2, 1] }, 2);
+  assert.equal(all, "第 1、2 张照片可能与房源无关，请移除或替换后重试。");
+  assert.ok(!all.includes("其他照片已保留"));
+
+  const partial = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [2, 1] }, 3);
+  assert.equal(partial, "第 1、2 张照片可能与房源无关，请移除或替换后重试。其他照片已保留。");
+});
+
+test("无关照片 positions：重复、越界、非整数和非法结构返回通用错误提示", () => {
+  const fallback = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
+  for (const positions of [[1, 1], [0], [3], [1.5], ["1"], [], null, "1"]) {
+    assert.equal(unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions }, 2), fallback, JSON.stringify(positions));
+  }
+  assert.equal(unrelatedErrorMessage({ code: "OTHER", positions: [1] }, 2), null);
+  assert.equal(unrelatedErrorMessage(null, 2), null);
 });
