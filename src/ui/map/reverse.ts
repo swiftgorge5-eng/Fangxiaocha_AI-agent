@@ -176,14 +176,15 @@ function nearestResidentialGeocodePoi(result: RegeocodeResult): string {
   return candidates[0]?.name ?? "";
 }
 
-function nearestAoi(result: RegeocodeResult): string {
+/** 一个点可能同时落在多个 AOI 里（商场/小区/道路面重叠）；返回全部清洗后的候选名。 */
+function aoiNames(result: RegeocodeResult): string[] {
   const aois = Array.isArray(result.aois) ? result.aois : [];
-  // aois 没有 distance，且中心点通常只落在一个面里；取第一个非空名字。
+  const names: string[] = [];
   for (const aoi of aois) {
     const name = cleanName(aoi?.name);
-    if (name) return name;
+    if (name && !names.includes(name)) names.push(name);
   }
-  return "";
+  return names;
 }
 
 /**
@@ -209,26 +210,31 @@ export function resolvePlace(
     .filter(isResidentialPoi)
     .sort((left, right) => distanceOf(left) - distanceOf(right));
   const residential = residentialList[0];
-  const aoiName = nearestAoi(result);
+  const aoiCandidates = aoiNames(result);
+  const canonicalAoi = aoiCandidates[0] ?? "";
   const geocodePoiName = nearestResidentialGeocodePoi(result);
 
   const base = { city, district, address };
 
-  // 1) AOI 可信：要么和附近住宅 POI 同名（不一定最近，可能是隔壁小区离得更近），
-  //    要么本身像住宅且没有任何住宅 POI 可对照。
-  const aoiMatch = aoiName
-    ? residentialList.find(
-      (poi) => sameCommunity(aoiName, poi.name) && distanceOf(poi) <= AREA_MATCH_RADIUS_M,
-    )
-    : undefined;
-  const aoiTrusted = aoiName !== "" && (
-    aoiMatch ? true : residentialList.length === 0 && looksResidential(aoiName)
-  );
-  if (aoiTrusted) {
+  // 1) AOI 可信：
+  //    a) 任一 AOI 与 120m 内某个住宅 POI 同名（AOI 顺序不保证把小区排第一）；
+  //    b) 否则取第一个本身像住宅的 AOI（点确实落在该面内，比 188m 外的隔壁 POI 可信）；
+  //    c) 都不满足才退到附近住宅 POI / 门牌。
+  let aoiMatch: { name: string; poi: ResidentialPoi } | undefined;
+  for (const poi of residentialList) {
+    if (distanceOf(poi) > AREA_MATCH_RADIUS_M) break;
+    const name = aoiCandidates.find((candidate) => sameCommunity(candidate, poi.name));
+    if (name) {
+      aoiMatch = { name, poi };
+      break;
+    }
+  }
+  const residentialAoi = aoiMatch?.name ?? aoiCandidates.find((name) => looksResidential(name)) ?? "";
+  if (residentialAoi) {
     return {
       ...base,
-      communityName: aoiName,
-      distance: aoiMatch ? distanceOf(aoiMatch) : null,
+      communityName: residentialAoi,
+      distance: aoiMatch ? distanceOf(aoiMatch.poi) : null,
       precision: "area",
     };
   }
@@ -245,7 +251,7 @@ export function resolvePlace(
   }
 
   // 3) 只有逆地理编码自带的兴趣点，没有距离信息，只作弱提示。
-  if (!aoiName && !residential && geocodePoiName) {
+  if (!canonicalAoi && !residential && geocodePoiName) {
     return { ...base, communityName: geocodePoiName, distance: null, precision: "nearby" };
   }
 

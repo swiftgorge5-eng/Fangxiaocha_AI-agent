@@ -86,6 +86,28 @@ test("复合 AOI（小区名+门牌）与同名住宅 POI：0 次 PlaceSearch �
   assert.equal(place?.precision, "area");
 });
 
+test("多个 AOI 中第二个与住宅 POI 同名：0 次 PlaceSearch 且判为 area", () => {
+  const center = [121.53, 31.32];
+  const regeo = {
+    formattedAddress: "上海市杨浦区长海二村",
+    addressComponent: { city: "上海市", district: "杨浦区" },
+    aois: [{ name: "长海一村" }, { name: "长海二村" }],
+    pois: [{
+      name: "长海二村",
+      distance: 90,
+      type: "商务住宅;住宅区;住宅小区",
+      location: { lng: 121.5304, lat: 31.3202 },
+    }],
+  };
+  const hits = hitsFromRegeocode(regeo, center);
+  assert.equal(hits[0]?.name, "长海二村");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+
+  const place = resolvePlace(regeo, hits.map((h) => ({ name: h.name, distance: h.distance ?? 999, type: h.type })));
+  assert.equal(place?.communityName, "长海二村");
+  assert.equal(place?.precision, "area");
+});
+
 test("网格缓存重算距离：准星同格内移动 70m 后，按缓存的 poi.location 重算新距离", () => {
   const regeo = {
     formattedAddress: "上海市闵行区东川路800弄",

@@ -73,6 +73,57 @@ test("附近住宅超过 200 米就不采用", () => {
   assert.equal(place.communityName, "");
 });
 
+test("AOI 清晰像住宅但附近只有隔壁小区 POI：仍采用 AOI，不被隔壁带走", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市普陀区中潭路99弄",
+      addressComponent: { city: "上海市", district: "普陀区" },
+      aois: [{ name: "中远两湾城" }],
+      pois: [],
+    },
+    [{ name: "隔壁小区", distance: 30, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "中远两湾城");
+  assert.equal(place.distance, null);
+});
+
+test("多个 AOI 重叠时：优先用与住宅 POI 同名的 AOI，而非列表第一个", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区惠东路300弄",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "东城社区" }, { name: "惠东路300弄小区" }],
+      pois: [],
+    },
+    [
+      { name: "隔壁小区", distance: 20, type: "商务住宅;住宅区;住宅小区" },
+      { name: "惠东路300弄小区", distance: 71, type: "商务住宅;住宅区;住宅小区" },
+    ],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "惠东路300弄小区");
+  assert.equal(place.distance, 71);
+});
+
+test("多个 AOI 重叠且无同名 POI：取第一个像住宅的 AOI，不用列表里的非住宅面", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区惠东路300弄",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "东城社区" }, { name: "惠东路300弄小区" }],
+      pois: [],
+    },
+    [{ name: "隔壁小区", distance: 20, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "惠东路300弄小区");
+  assert.equal(place.distance, null);
+});
+
 test("AOI 与较远的同名住宅 POI 交叉验证通过：不被更近的隔壁小区抢走", () => {
   const place = resolvePlace(
     {
