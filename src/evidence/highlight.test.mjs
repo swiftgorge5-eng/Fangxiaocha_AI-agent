@@ -57,4 +57,3 @@ test("多音字展开只用白名单：长乐三种读音都能搜到，且不�
   for (const q of ["changle", "zhangle", "zlxq"]) assert.equal(idx.search(q)[0]?.entry.id, "a", q);
   assert.equal(idx.search("wanhangdulu")[0]?.entry.id, "b");
 });
-

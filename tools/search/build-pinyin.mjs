@@ -94,4 +94,3 @@ ${polyphoneEntries.map(([ch, list]) => `  ${ch}: ${JSON.stringify(list)},`).join
 
 fs.writeFileSync(path.join(ROOT, "src/evidence/pinyin-table.ts"), out, "utf8");
 console.log(`[build-pinyin] chars=${chars.size} written=${chars.size - missing.length} polyphones=${polyphoneEntries.length} missing=${missing.length}`);
-
