@@ -26,8 +26,30 @@ test("商场/政府/停车场/商城/公园本体/通用工程名仍然不算住
   }
 });
 
+test("只有通用后缀的空名（小区/花园/公寓/苑…）不能当小区名", () => {
+  for (const n of ["小区", "花园", "花苑", "家园", "新村", "公寓", "苑", "园", "院", "城", "村"]) {
+    assert.equal(looksResidential(n), false, n);
+  }
+});
+
 test("以小区结尾的“XX路1455弄小区”是真小区，裸门牌仍被挡", () => {
   assert.equal(isResidentialPoi({ name: "中山北路2185弄小区", distance: 10, type: "商务住宅;住宅区;住宅小区" }), true);
   assert.equal(isResidentialPoi({ name: "潮州路536号", distance: 10, type: "商务住宅;住宅区;住宅小区" }), false);
   assert.equal(isResidentialPoi({ name: "礼尚路88弄", distance: 10, type: "商务住宅;住宅区;住宅小区" }), false);
+});
+
+test("高德「小区名+门牌」复合 AOI 能识别，纯路名/门牌仍被挡", () => {
+  for (const n of [
+    "大桥小区长宁支路133弄", "银河小区南码头路240弄", "侨鑫公寓环城东路260弄", "临沂七村浦三路277弄", "华浜新村长江路410弄",
+  ]) {
+    assert.equal(looksResidential(n), true, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10, type: "商务住宅;住宅区;住宅小区" }), true, n);
+  }
+  for (const n of [
+    "梅园东路100弄", "潍坊路16弄2号", "潮州路536号", "礼尚路88弄",
+    "淞滨路一、二街坊、淞滨路140、150、160号",
+  ]) {
+    assert.equal(looksResidential(n), false, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10, type: "商务住宅;住宅区;住宅小区" }), false, n);
+  }
 });

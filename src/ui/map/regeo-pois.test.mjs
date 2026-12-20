@@ -63,6 +63,29 @@ test("AOI 为商场但 regeocode.pois 已含 150m 内真实住宅小区：0 次 
   assert.equal(place?.precision, "nearby");
 });
 
+test("复合 AOI（小区名+门牌）与同名住宅 POI：0 次 PlaceSearch 且判为 area", () => {
+  const center = [121.497, 31.211];
+  const regeo = {
+    formattedAddress: "上海市浦东新区南码头路240弄",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [{ name: "银河小区南码头路240弄" }],
+    pois: [{
+      name: "银河小区南码头路240弄",
+      distance: 40,
+      type: "商务住宅;住宅区;住宅小区",
+      location: { lng: 121.4971, lat: 31.2111 },
+    }],
+  };
+  const hits = hitsFromRegeocode(regeo, center);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].name, "银河小区南码头路240弄");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+
+  const place = resolvePlace(regeo, hits.map((h) => ({ name: h.name, distance: h.distance ?? 999, type: h.type })));
+  assert.equal(place?.communityName, "银河小区南码头路240弄");
+  assert.equal(place?.precision, "area");
+});
+
 test("网格缓存重算距离：准星同格内移动 70m 后，按缓存的 poi.location 重算新距离", () => {
   const regeo = {
     formattedAddress: "上海市闵行区东川路800弄",

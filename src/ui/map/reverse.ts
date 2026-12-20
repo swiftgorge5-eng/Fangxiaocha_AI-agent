@@ -52,7 +52,16 @@ export function cleanName(value: unknown): string {
 
 /** 期数 / 方位 / 地块 / 楼栋形态 / 括号备注等“尾巴”：中远两湾城三期、金华苑南区、宝林六村西块、呼玛一村西南块、宝钢十村多层都是住宅。 */
 const COMMUNITY_TAIL = "(?:\\s*(?:[（(][^）)]{0,12}[）)]|[一二三四五六七八九十百0-9]+期|[东西南北中]{0,2}[区块组团栋]|[A-Za-z][0-9]?[区块组团]?|[0-9]+|大楼|多层|高层|小高层|低层))*";
-const COMMUNITY_SUFFIX = new RegExp(`(?:小区|花园|家园|公寓|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村|城|邸|居|寓|阁|轩|郡|墅|景|华庭|名邸|嘉园|世家|大家园|半岛|雅筑|河畔|新都|二村|三村|四村|五村|六村|七村|八村|九村|十村)${COMMUNITY_TAIL}$`, "u");
+const COMMUNITY_SUFFIX_SOURCE = "小区|花园|花苑|家园|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村|城|邸|居|寓|阁|轩|郡|墅|景|华庭|名邸|嘉园|世家|大家园|半岛|雅筑|河畔|新都|二村|三村|四村|五村|六村|七村|八村|九村|十村";
+const COMMUNITY_SUFFIX = new RegExp(`(?:${COMMUNITY_SUFFIX_SOURCE})${COMMUNITY_TAIL}$`, "u");
+/**
+ * 高德常把小区名和门牌拼成一个 AOI：大桥小区长宁支路133弄、银河小区南码头路240弄、侨鑫公寓环城东路260弄。
+ * 只接受「已知小区主体 + 2–10 个汉字的道路名 + 门牌」的形态，避免把「梅园东路100弄」这种纯路名当小区。
+ */
+const COMMUNITY_WITH_ADDRESS = new RegExp(
+  `^(.*?(?:${COMMUNITY_SUFFIX_SOURCE}))[\\u4e00-\\u9fff]{2,10}(?:路|街|道|弄|巷)\\s*\\d+[^\\s]*$`,
+  "u",
+);
 
 /**
  * 行政、商业、工程类名称：既不能当小区名，也不能作为 500m 命名的可信证据。
@@ -72,10 +81,13 @@ export function isAdministrativeOrGenericName(name: string): boolean {
   return clean.length > 0 && (NON_RESIDENTIAL_NAME.test(clean) || isGenericPlaceName(clean));
 }
 
-/** AOI 是否像住宅：用来在拿不到住宅 POI 时，挡掉商场、写字楼、政府楼一类的面。 */
+/** AOI 是否像住宅：用来在拿不到住宅 POI 时，挡掉商场、写字楼、政府楼一类的面，以及只有通用后缀的空名。 */
 export function looksResidential(name: string): boolean {
   const clean = cleanName(name);
-  return clean.length > 0 && !NON_RESIDENTIAL_NAME.test(clean) && COMMUNITY_SUFFIX.test(clean);
+  if (clean.length === 0 || isAdministrativeOrGenericName(clean)) return false;
+  if (COMMUNITY_SUFFIX.test(clean)) return true;
+  const composite = COMMUNITY_WITH_ADDRESS.exec(clean);
+  return Boolean(composite?.[1] && !isAdministrativeOrGenericName(composite[1]));
 }
 
 function overlapRatio(left: string, right: string): number {
@@ -123,7 +135,7 @@ export function isResidentialPoi(poi: ResidentialPoi): boolean {
   if (isAdministrativeOrGenericName(name)) return false;
   if (poi.type && !RESIDENTIAL_TYPE.test(poi.type)) return false;
   if (COMMERCIAL_HINT.test(name)) return false;
-  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name)) return false;
+  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name) && !looksResidential(name)) return false;
   return true;
 }
 
@@ -141,7 +153,7 @@ function isResidentialGeocodePoi(poi: { name?: string; type?: string }): boolean
   const name = cleanName(poi?.name);
   if (!name) return false;
   if (isAdministrativeOrGenericName(name) || COMMERCIAL_HINT.test(name)) return false;
-  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name)) return false;
+  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name) && !looksResidential(name)) return false;
   const type = typeof poi?.type === "string" ? poi.type : "";
   if (type && RESIDENTIAL_TYPE.test(type)) return true;
   // 文字形式的非住宅分类（如“餐饮服务;咖啡厅”）直接否决；数字编码或无分类则看名字。

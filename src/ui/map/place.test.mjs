@@ -107,6 +107,20 @@ test("逆地理自带 POI 是商铺/酒店时，不能把店名当小区名回�
   assert.equal(place.communityName, "");
 });
 
+test("逆地理自带 POI 是「小区名+门牌」复合名时仍按住宅点采用", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市浦东新区南码头路240弄",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [],
+    pois: [
+      { name: "银河小区南码头路240弄", distance: "40", type: "商务住宅;住宅区;住宅小区" },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "nearby");
+  assert.equal(place.communityName, "银河小区南码头路240弄");
+});
+
 test("逆地理自带 POI 混杂时只取住宅点，数字分类编码仍可用", () => {
   const place = placeFromRegeocode({
     formattedAddress: "上海市普陀区真如镇街道",

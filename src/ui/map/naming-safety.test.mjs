@@ -52,6 +52,15 @@ test("resolvePlace：政府/通用工程 AOI 不得成为小区名", () => {
   });
   assert.equal(generic?.communityName, "");
 
+  const bareSuffix = resolvePlace({
+    formattedAddress: "上海市闵行区梅陇镇",
+    addressComponent: { city: "上海市", district: "闵行区" },
+    aois: [{ name: "小区" }],
+    pois: [],
+  });
+  assert.equal(bareSuffix?.communityName, "");
+  assert.equal(bareSuffix?.precision, "address");
+
   const mall = resolvePlace({
     formattedAddress: "上海市普陀区真北路818号",
     addressComponent: { city: "上海市", district: "普陀区" },
@@ -67,6 +76,15 @@ test("resolvePlace：政府/通用工程 AOI 不得成为小区名", () => {
     pois: [],
   });
   assert.equal(residential?.communityName, "浦江颐城尚院");
+
+  const compound = resolvePlace({
+    formattedAddress: "上海市浦东新区南码头路240弄",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [{ name: "银河小区南码头路240弄" }],
+    pois: [],
+  });
+  assert.equal(compound?.communityName, "银河小区南码头路240弄");
+  assert.equal(compound?.precision, "area");
 });
 
 test("isAdministrativeOrGenericName 识别政府/工程/通用名", () => {
