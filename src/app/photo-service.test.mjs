@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport } from "./photo-service.ts";
+import { buildReport, apiFailureMessage } from "./photo-service.ts";
 import { verificationObservations } from "./verification.ts";
 import { normalizeObservations, SAFE_UNKNOWN_REASON } from "../photo/validate.ts";
 
@@ -204,4 +204,107 @@ test("装修类一条带位置和补漆边界的 present 加一条 unknown：合
   assert.ok(pending[0].advice.length > 0);
   assert.equal(report.limitations.length, 1);
   assert.match(report.summary, /其中 1 项需要到现场核实/u);
+});
+
+test("错误码映射：已知错误码优先于服务端 message", () => {
+  assert.equal(
+    apiFailureMessage(502, { code: "UPSTREAM_FAILED", message: "厂商原始错误请勿展示" }),
+    "模型服务暂时无法完成分析，请稍后重试。",
+  );
+  assert.equal(
+    apiFailureMessage(503, { code: "SERVER_NOT_CONFIGURED", message: "随便的文案" }),
+    "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
+  );
+});
+
+test("错误码映射：未知错误码但服务端返回合法中文提示时透传", () => {
+  const message = "模型暂时无法处理这么多照片，请减少后重试。";
+  assert.equal(apiFailureMessage(500, { code: "TOO_MANY_PHOTOS", message }), message);
+});
+
+test("错误码映射：英文、含密钥或敏感词的 message 不透传，退回状态码文案", () => {
+  assert.equal(
+    apiFailureMessage(400, { code: "UNKNOWN", message: "Invalid payload" }),
+    "照片请求格式无效，请重新选择照片后再试。",
+  );
+  assert.equal(
+    apiFailureMessage(400, { code: "UNKNOWN", message: "Bearer sk-abcdefghijklmnopqrst" }),
+    "照片请求格式无效，请重新选择照片后再试。",
+  );
+  assert.equal(
+    apiFailureMessage(400, { code: "UNKNOWN", message: "涉及承重墙改动的说明" }),
+    "照片请求格式无效，请重新选择照片后再试。",
+  );
+});
+
+test("错误码映射：没有 JSON 时按 HTTP 状态码兜底，未知状态码用通用文案", () => {
+  assert.equal(apiFailureMessage(413, null), "照片请求超过大小限制，请减少照片后重试。");
+  assert.equal(apiFailureMessage(503, undefined), "模型服务暂时不可用，请稍后重试。");
+  assert.match(apiFailureMessage(504, null), /超时/u);
+  assert.match(apiFailureMessage(418, null), /本地照片分析接口不可用/u);
+});
+
+test("异常结果：全部观察项落入兜底提示时标记照片信息不足", () => {
+  const normalized = normalizeObservations({ observations: [] }, ["p1"]);
+  const report = buildReport(photos, normalized);
+  assert.equal(report.status?.code, "unassessable");
+  assert.equal(report.status.level, "warning");
+  assert.match(report.status.message, /看不到足以判断|信息不足/u);
+});
+
+test("异常结果：观察项全被遮挡时给出可操作提示", () => {
+  const report = buildReport(photos, result([
+    row("moisture_trace", "unknown", ["右侧白色窗帘遮住窗框下沿，窗框下沿不可见"]),
+  ]));
+  assert.equal(report.status?.code, "unassessable");
+  assert.equal(report.status.level, "warning");
+  assert.match(report.status.message, /遮挡|信息不足|重新选择/u);
+});
+
+test("异常结果：空结构（无观察、无可见、无限制）标记结果为空", () => {
+  const report = buildReport(photos, { schema_version: 1, observations: [] });
+  assert.equal(report.status?.code, "empty");
+  assert.equal(report.status.level, "warning");
+  assert.deepEqual(report.notices, []);
+});
+
+test("异常结果：全部空间未识别时提示补充空间标注", () => {
+  const unlabeled = [{ id: "p1", name: "照片" }];
+  const report = buildReport(unlabeled, result([
+    { photoId: "p1", category: "moisture_trace", state: "present", evidence: ["窗框下沿可见一处变色"] },
+  ]));
+  assert.equal(report.status?.code, "unclassified");
+  assert.equal(report.status.level, "info");
+});
+
+test("正常结果不附带异常状态与提示", () => {
+  const report = buildReport(photos, result([
+    row("moisture_trace", "present", ["窗框下沿可见一片浅褐色变色"]),
+  ]));
+  assert.equal(report.status, null);
+  assert.deepEqual(report.notices, []);
+});
+
+test("异常结果：兼容后端 warnings / degraded / notice 提示字段", () => {
+  const report = buildReport(photos, {
+    schema_version: 1,
+    observations: [row("moisture_trace", "present", ["窗框下沿可见一片浅褐色变色"])],
+    warnings: ["部分照片分辨率较低，细节可能不完整。"],
+    degraded: true,
+    notice: { title: "服务提示", message: "本次仅使用部分照片完成分析。" },
+  });
+  assert.equal(report.status, null);
+  assert.ok(report.notices.some((item) => /分辨率较低/u.test(item.message)));
+  assert.ok(report.notices.some((item) => /降级模式/u.test(item.message)));
+  assert.ok(report.notices.some((item) => /部分照片完成分析/u.test(item.message)));
+});
+
+test("异常结果：不合规或含敏感信息的提示字段被丢弃", () => {
+  const report = buildReport(photos, {
+    schema_version: 1,
+    observations: [row("moisture_trace", "present", ["窗框下沿可见一片浅褐色变色"])],
+    warnings: ["/Users/dev/secret.png 读取失败", "涉及承重墙改动"],
+    notice: { message: "sk-abcdefghijklmnopqrst" },
+  });
+  assert.deepEqual(report.notices, []);
 });
