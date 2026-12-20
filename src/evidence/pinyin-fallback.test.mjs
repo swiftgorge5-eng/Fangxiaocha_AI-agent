@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createFuzzySearchIndex, toPinyin } from "./fuzzy-search.ts";
+import { POLYPHONE_SYLLABLES } from "./pinyin-table.ts";
+import { PLACE_POLYPHONE_CHARS } from "./pinyin-polyphones.ts";
 import { PREFERRED_READINGS } from "../../tools/search/pinyin-preferences.mjs";
 
 const source = JSON.parse(
@@ -27,6 +29,14 @@ test("pinyin-source 全部常用字（知识库用字 + GB2312 一级）都与�
     if (actual !== expected) mismatches.push(`${ch}: expected ${expected}, got ${actual}`);
   }
   assert.deepEqual(mismatches, []);
+});
+
+test("多音字备选读音表只包含运行时白名单，避免首屏携带无用数据", () => {
+  const allowed = new Set([...PLACE_POLYPHONE_CHARS]);
+  const extra = Object.keys(POLYPHONE_SYLLABLES).filter((ch) => !allowed.has(ch));
+  assert.deepEqual(extra, []);
+  // 白名单里确实有字保留了多条读音（防止生成器把多音表全删空）
+  assert.ok(Object.values(POLYPHONE_SYLLABLES).some((list) => list.length > 1));
 });
 
 test("英文/同音错字查询能命中此前被 Collator 错读的常用字", () => {

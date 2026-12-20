@@ -4,7 +4,8 @@
  * 数据来源：mozillazg/pinyin-data（MIT），裁剪为知识库用字 + GB2312 一级常用字，存于
  * tools/search/pinyin-source.json；小区/上海地名用字的优先读音由
  * tools/search/pinyin-preferences.mjs 覆盖。常用字全部进入运行时静态表，避免依赖
- * 不同浏览器/系统版本的 Intl.Collator 兜底猜音。
+ * 不同浏览器/系统版本的 Intl.Collator 兜底猜音；备选读音只生成
+ * src/evidence/pinyin-polyphones.ts 白名单内的字，避免首屏携带永不被读取的多音数据。
  *
  * 用法：
  *   node tools/search/build-pinyin.mjs
@@ -13,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PREFERRED_READINGS } from "./pinyin-preferences.mjs";
+import { PLACE_POLYPHONE_CHARS } from "../../src/evidence/pinyin-polyphones.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -63,7 +65,8 @@ for (const ch of [...chars].sort((a, b) => a.codePointAt(0) - b.codePointAt(0)))
   }
   bySyllable.set(primary, (bySyllable.get(primary) ?? "") + ch);
   const unique = [...new Set([primary, ...readings])].filter(Boolean);
-  if (unique.length > 1) polyphones.set(ch, unique);
+  // 只有运行时白名单里的字会展开备选读音；其余多音字只保留首选读音，避免无用的首屏体积。
+  if (unique.length > 1 && PLACE_POLYPHONE_CHARS.includes(ch)) polyphones.set(ch, unique);
 }
 
 if (missing.length) {

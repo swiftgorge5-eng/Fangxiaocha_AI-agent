@@ -65,6 +65,7 @@ export interface NormalizedTerm {
 }
 
 import { CORPUS_SYLLABLE_CHARS, POLYPHONE_SYLLABLES } from "./pinyin-table.ts";
+import { PLACE_POLYPHONE_CHARS } from "./pinyin-polyphones.ts";
 
 const SIMILAR_CHAR_GROUPS: readonly string[] = [
   "苑园院原",
@@ -475,7 +476,7 @@ function buildVariantFromSyllables(syllables: readonly string[], strippedLen: nu
  * 真正会出现在小区/地名里的多音字。字典里的其他“备选读音”多是生僻读法（区 ou、路 luo、大 tai…），
  * 全部展开会让组合数爆炸并挤掉真正有用的读音，所以只展开这份白名单。
  */
-const PLACE_POLYPHONES = new Set([..."长重行乐厦弄莘曾都盛殷叶单解查朝柏番蕃缪葛翟仇朴种召堡角宿泊澄莞盖蚌贾辟阿降圩蕰幢绿六"]);
+const PLACE_POLYPHONES = new Set([...PLACE_POLYPHONE_CHARS]);
 const MAX_PINYIN_COMBOS = 16;
 
 function polyphoneOptions(ch: string): readonly string[] {
