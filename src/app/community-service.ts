@@ -8,6 +8,7 @@
  * -> 只保留像小区的点，按距离升序。拿不到就抛错，由界面提示手动填写。
  */
 import { loadAmap, type AmapNamespace } from "../ui/map/amap.ts";
+import { wgs84ToGcj02 } from "../ui/map/gcj02.ts";
 import { collectPosition, combineSamples, type PositionSample } from "../ui/map/geolocate.ts";
 import { searchNearbyCommunities } from "./amap-nearby.ts";
 
@@ -20,33 +21,49 @@ export interface NearbyCommunity {
 const SEARCH_RADIUS_M = 2_000;
 const MAX_CANDIDATES = 5;
 
-export function toAmapPosition(namespace: AmapNamespace, sample: PositionSample): Promise<[number, number]> {
-  if (!namespace.convertFrom) return Promise.resolve([sample.lng, sample.lat]);
-  return new Promise((resolve, reject) => {
+export interface ConvertPositionOptions {
+  /** 默认 false：直接走本地纯数学 wgs84ToGcj02（0 网络、0 配额、<1µs，中国大陆偏差 <1m）；传 true 才走 SDK convertFrom。 */
+  useNetworkConvert?: boolean;
+}
+
+export function toAmapPosition(
+  namespace: AmapNamespace,
+  sample: PositionSample,
+  options: ConvertPositionOptions = {},
+): Promise<[number, number]> {
+  // 默认纯本地换算：中国范围内标准火星坐标公式精度 < 1 米，省掉一次网络 RTT 与 5 秒超时风险。
+  const fallback = (): [number, number] => wgs84ToGcj02(sample.lng, sample.lat);
+
+  if (options.useNetworkConvert !== true || typeof namespace?.convertFrom !== "function") {
+    return Promise.resolve(fallback());
+  }
+
+  return new Promise<[number, number]>((resolve) => {
     let settled = false;
-    const timer = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error("坐标转换超时"));
-      }
-    }, 5_000);
-    namespace.convertFrom([sample.lng, sample.lat], "gps", (status, result) => {
+    const finish = (value?: [number, number]) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      resolve(value ?? fallback());
+    };
+    const timer = window.setTimeout(() => finish(), 5_000);
+    namespace.convertFrom([sample.lng, sample.lat], "gps", (status, result) => {
       const location = status === "complete" ? result.locations?.[0] : undefined;
       if (location && Number.isFinite(location.lng) && Number.isFinite(location.lat)) {
-        resolve([location.lng, location.lat]);
+        finish([location.lng, location.lat]);
       } else {
-        reject(new Error("坐标转换失败"));
+        finish();
       }
     });
   });
 }
 
 async function nearby(signal?: AbortSignal): Promise<NearbyCommunity[]> {
-  const namespace = await loadAmap();
-  const { samples, errorCode } = await collectPosition({ maxSamples: 3, maxWaitMs: 3_500 }, signal);
+  // SDK 加载与浏览器 GPS 采样无依赖，并发执行省掉首开串行等待。
+  const [namespace, { samples, errorCode }] = await Promise.all([
+    loadAmap(),
+    collectPosition({ maxSamples: 3, maxWaitMs: 3_500, coarseFallback: true }, signal),
+  ]);
   if (samples.length === 0) {
     const error = new Error(errorCode === 1 ? "浏览器拒绝了定位权限" : "拿不到当前位置");
     (error as Error & { code?: number }).code = errorCode;

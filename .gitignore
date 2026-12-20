@@ -7,3 +7,11 @@ dist/
 .env
 .env.*
 !.env.example
+
+# 坐标管线的缓存与中间结果（最终产物 data/community-coords.json 要提交）
+tools/coords/.cache/
+tools/coords/.work/
+
+# 知识库外置产物：由 npm run kb:build / prebuild 生成
+public/kb/
+data/kb-communities.json

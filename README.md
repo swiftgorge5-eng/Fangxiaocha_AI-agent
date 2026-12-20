@@ -79,7 +79,7 @@ npm run dev
 - **地图**：复制 `.env.example` 为 `.env.local` 并填入 `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY`，重启 `npm run dev`。Key 申请与白名单见 [docs/map-setup.md](docs/map-setup.md)。
 - **没有 Key 也能演示**：示例报告（松庭里 / 巴黎花园）和小区历史查询都不需要任何 Key。
 
-线上演示地址：https://swiftgorge5-eng.github.io/ANTIchuanchuan/ （`gh-pages` 分支，域名已加入高德白名单）。
+线上演示地址：https://swiftgorge5-eng.github.io/Fangxiaocha_AI-agent/ （`gh-pages` 分支，域名已加入高德白名单）。
 
 ## 部署（gh-pages）
 
