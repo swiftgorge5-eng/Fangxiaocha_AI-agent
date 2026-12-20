@@ -12,7 +12,7 @@
 import type { PhotoObservationResult } from "../core/types.internal.ts";
 import type { PhotoRoom } from "../photo/prompt.ts";
 import type { CrossRoomObservation } from "../photo/validate.ts";
-import { resolvePhotoRooms } from "./photo-rooms.ts";
+import { resolvePhotoRooms, UNCLASSIFIED_ROOM } from "./photo-rooms.ts";
 import { verificationObservations } from "./verification.ts";
 
 interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
@@ -172,6 +172,7 @@ function buildCrossRoomObservations(
 
 export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
+  const resolvedRooms = resolvePhotoRooms(photos, result.photoRooms);
   const observations: ReportObservation[] = [];
   const limitations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
@@ -181,7 +182,11 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
     const photoIndex = indexById.get(row.photoId);
     if (photoIndex === undefined) continue;
     const copy = CATEGORY_COPY[row.category];
-    const where = photos[photoIndex]?.room?.trim() || photos[photoIndex]?.name?.trim() || `照片 ${photoIndex + 1}`;
+    const resolvedRoom = resolvedRooms[photoIndex];
+    const where = (resolvedRoom && resolvedRoom !== UNCLASSIFIED_ROOM ? resolvedRoom : "")
+      || photos[photoIndex]?.room?.trim()
+      || photos[photoIndex]?.name?.trim()
+      || `照片 ${photoIndex + 1}`;
     const evidence = row.evidence.filter(Boolean).join("；") || "画面中看不到足以判断这一项的内容。";
 
     if (row.state === "present") {
