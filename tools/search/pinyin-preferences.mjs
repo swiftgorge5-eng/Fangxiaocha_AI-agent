@@ -35,4 +35,6 @@ export const PREFERRED_READINGS = Object.freeze({
   泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing", 蕰: "yun", 乾: "qian",
   玺: "xi", 玥: "yue", 宸: "chen", 珺: "jun", 瀚: "han", 澜: "lan",
   幢: "zhuang", 弄: "long", 街: "jie", 坊: "fang", 弄: "long",
+  // 常见姓氏/地名读音，字典默认 báo 不适合做小区检索；与运行时 PINYIN_OVERRIDES 保持一致。
+  薄: "bo",
 });

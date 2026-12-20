@@ -160,20 +160,20 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["biao", "标"], ["bie", "憋"], ["bin", "宾"], ["bing", "冰"], ["bo", "拨"],
   ["bu", "逋"],
   ["ca", "擦"], ["cai", "猜"], ["can", "餐"], ["cang", "仓"], ["cao", "操"],
-  ["ce", "册"], ["cen", "参"], ["ceng", "曾"], ["cha", "叉"], ["chai", "拆"],
+  ["ce", "册"], ["cen", "岑"], ["ceng", "曾"], ["cha", "叉"], ["chai", "拆"],
   ["chan", "搀"], ["chang", "昌"], ["chao", "抄"], ["che", "车"], ["chen", "尘"],
   ["cheng", "撑"], ["chi", "吃"], ["chong", "充"], ["chou", "抽"], ["chu", "初"],
   ["chuai", "揣"], ["chuan", "川"], ["chuang", "窗"], ["chui", "吹"], ["chun", "春"],
   ["chuo", "戳"], ["ci", "疵"], ["cong", "聪"], ["cou", "凑"], ["cu", "粗"],
   ["cuan", "汆"], ["cui", "崔"], ["cun", "村"], ["cuo", "搓"],
   ["da", "搭"], ["dai", "呆"], ["dan", "丹"], ["dang", "当"], ["dao", "刀"],
-  ["de", "得"], ["dei", "得"], ["deng", "登"], ["di", "低"], ["dian", "颠"],
+  ["de", "得"], ["deng", "登"], ["di", "低"], ["dian", "颠"],
   ["diao", "刁"], ["die", "爹"], ["ding", "丁"], ["diu", "丢"], ["dong", "东"],
   ["dou", "都"], ["du", "督"], ["duan", "端"], ["dui", "堆"], ["dun", "敦"],
   ["duo", "多"],
   ["e", "鹅"], ["en", "恩"], ["er", "儿"],
   ["fa", "发"], ["fan", "帆"], ["fang", "方"], ["fei", "飞"], ["fen", "分"],
-  ["feng", "风"], ["fo", "佛"], ["fou", "否"], ["fu", "夫"],
+  ["feng", "风"], ["fo", "佛"], ["fou", "否"], ["fu", "敷"],
   ["ga", "嘎"], ["gai", "该"], ["gan", "干"], ["gang", "刚"], ["gao", "高"],
   ["ge", "哥"], ["gei", "给"], ["gen", "根"], ["geng", "更"], ["gong", "工"],
   ["gou", "勾"], ["gu", "姑"], ["gua", "瓜"], ["guai", "乖"], ["guan", "关"],
@@ -191,13 +191,13 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["kui", "亏"], ["kun", "昆"], ["kuo", "扩"],
   ["la", "拉"], ["lai", "来"], ["lan", "兰"], ["lang", "郎"], ["lao", "捞"],
   ["le", "乐"], ["lei", "雷"], ["leng", "棱"], ["li", "哩"], ["lia", "俩"],
-  ["lian", "联"], ["liang", "良"], ["liao", "撩"], ["lie", "列"], ["lin", "林"],
-  ["ling", "拎"], ["liu", "溜"], ["long", "龙"], ["lou", "楼"], ["lu", "卢"],
+  ["lian", "联"], ["liang", "良"], ["liao", "撩"], ["lie", "列"], ["lin", "邻"],
+  ["ling", "伶"], ["liu", "溜"], ["long", "龙"], ["lou", "楼"], ["lu", "卢"],
   ["lv", "驴"], ["luan", "峦"], ["lue", "略"], ["lun", "抡"], ["luo", "罗"],
   ["ma", "妈"], ["mai", "埋"], ["man", "蛮"], ["mang", "忙"], ["mao", "猫"],
   ["me", "么"], ["mei", "眉"], ["men", "门"], ["meng", "蒙"], ["mi", "咪"],
   ["mian", "眠"], ["miao", "苗"], ["mie", "咩"], ["min", "民"], ["ming", "名"],
-  ["miu", "谬"], ["mo", "摸"], ["mou", "谋"], ["mu", "模"],
+  ["miu", "谬"], ["mo", "摸"], ["mou", "谋"], ["mu", "母"],
   ["na", "拿"], ["nai", "乃"], ["nan", "男"], ["nang", "囊"], ["nao", "挠"],
   ["ne", "呢"], ["nei", "内"], ["nen", "嫩"], ["neng", "能"], ["ni", "妮"],
   ["nian", "年"], ["niang", "娘"], ["niao", "鸟"], ["nie", "捏"], ["nin", "您"],
@@ -227,7 +227,7 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["tuan", "团"], ["tui", "推"], ["tun", "吞"], ["tuo", "拖"],
   ["wa", "挖"], ["wai", "歪"], ["wan", "弯"], ["wang", "汪"], ["wei", "威"],
   ["wen", "温"], ["weng", "翁"], ["wo", "窝"], ["wu", "乌"],
-  ["xi", "西"], ["xia", "瞎"], ["xian", "先"], ["xiang", "乡"], ["xiao", "肖"],
+  ["xi", "西"], ["xia", "瞎"], ["xian", "先"], ["xiang", "乡"], ["xiao", "枭"],
   ["xie", "歇"], ["xin", "心"], ["xing", "星"], ["xiong", "兄"], ["xiu", "修"],
   ["xu", "虚"], ["xuan", "宣"], ["xue", "靴"], ["xun", "勋"],
   ["ya", "压"], ["yan", "烟"], ["yang", "央"], ["yao", "腰"], ["ye", "耶"],
@@ -274,6 +274,7 @@ const PINYIN_OVERRIDES: Readonly<Record<string, string>> = {
   大: "da", 心: "xin", 公: "gong", 小: "xiao", 佳: "jia", 名: "ming",
   国: "guo", 际: "ji", 社: "she", 朝: "chao", 陆: "lu", 嘴: "zui",
   泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing",
+  模: "mo", 穆: "mu", 慕: "mu", 牧: "mu", 暮: "mu", 参: "can", 岑: "cen", 盟: "meng", 薄: "bo",
   玺: "xi", 玥: "yue", 宸: "chen", 珺: "jun", 瀚: "han", 澜: "lan",
 };
 
@@ -470,6 +471,19 @@ function buildVariantFromSyllables(syllables: readonly string[], strippedLen: nu
   };
 }
 
+/**
+ * 真正会出现在小区/地名里的多音字。字典里的其他“备选读音”多是生僻读法（区 ou、路 luo、大 tai…），
+ * 全部展开会让组合数爆炸并挤掉真正有用的读音，所以只展开这份白名单。
+ */
+const PLACE_POLYPHONES = new Set([..."长重行乐厦弄莘曾都盛殷叶单解查朝柏番蕃缪葛翟仇朴种召堡角宿泊澄莞盖蚌贾辟阿降圩蕰幢绿六"]);
+const MAX_PINYIN_COMBOS = 16;
+
+function polyphoneOptions(ch: string): readonly string[] {
+  const all = POLYPHONE_SYLLABLES[ch];
+  if (all && PLACE_POLYPHONES.has(ch)) return all;
+  return [charToPinyin(ch)];
+}
+
 function expandPinyinVariants(norm: string): PinyinVariant[] {
   if (!norm) return [];
   const stripped = norm.replace(GENERIC_SUFFIX_RE, "");
@@ -481,11 +495,11 @@ function expandPinyinVariants(norm: string): PinyinVariant[] {
   for (const ch of norm) {
     let options: readonly string[];
     if (CJK_RE.test(ch)) {
-      options = POLYPHONE_SYLLABLES[ch] ?? [charToPinyin(ch)];
+      options = polyphoneOptions(ch);
     } else {
       options = [ch.toLowerCase()];
     }
-    if (options.length > 1 && combos.length * options.length <= 8) {
+    if (options.length > 1 && combos.length * options.length <= MAX_PINYIN_COMBOS) {
       const next: string[][] = [];
       for (const prefix of combos) {
         for (const opt of options) next.push([...prefix, opt]);
@@ -852,6 +866,79 @@ function escapeHtml(value: string): string {
   );
 }
 
+interface CharReading {
+  full: string;
+  init: string;
+}
+
+/** 单个字符（NFKC 后）的所有可能读音；标点/空白返回空数组（匹配时视为透明）。 */
+function readingsOfNorm(norm: string): CharReading[] {
+  if (!norm) return [];
+  if (norm.length === 1 && CJK_RE.test(norm)) {
+    return polyphoneOptions(norm).map((s) => ({ full: s, init: s[0] ?? "" }));
+  }
+  // 拉丁字母/数字（含 Ⅱ→ii 这类 NFKC 展开）：每个字母自成一个首字母单位
+  return [{ full: norm, init: norm }];
+}
+
+/**
+ * 在 chars 上找一段连续区间，使其读音（按 full 或 init）依次拼成 q。
+ * 起点必须落在字符边界；全拼允许最后一个音节只写前缀（如 sha 命中 shang）。
+ * 返回 [起始字符下标, 结束字符下标]（闭区间）。
+ */
+function matchPinyinRun(
+  readings: readonly CharReading[][],
+  q: string,
+  key: "full" | "init",
+): [number, number] | null {
+  const n = readings.length;
+  const walk = (i: number, pos: number, start: number, last: number): [number, number] | null => {
+    if (pos === q.length) return [start, last];
+    if (i >= n) return null;
+    const opts = readings[i];
+    if (opts.length === 0) return walk(i + 1, pos, start, last);
+    for (const opt of opts) {
+      const piece = opt[key];
+      if (!piece) continue;
+      if (q.startsWith(piece, pos)) {
+        const hit = walk(i + 1, pos + piece.length, start < 0 ? i : start, i);
+        if (hit) return hit;
+      } else if (key === "full") {
+        const rest = q.slice(pos);
+        if (rest.length > 0 && piece.startsWith(rest)) return [start < 0 ? i : start, i];
+      }
+    }
+    return null;
+  };
+  for (let s = 0; s < n; s++) {
+    if (readings[s].length === 0) continue;
+    const hit = walk(s, 0, -1, -1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 最长公共连续子串（按字符），返回 normJoined 上的 [起, 止) 偏移。 */
+function longestCommonRun(text: string, q: string): [number, number] | null {
+  let best = 0;
+  let bestEnd = 0;
+  let prev = new Int32Array(q.length + 1);
+  for (let i = 1; i <= text.length; i++) {
+    const curr = new Int32Array(q.length + 1);
+    for (let j = 1; j <= q.length; j++) {
+      if (text[i - 1] === q[j - 1]) {
+        curr[j] = prev[j - 1] + 1;
+        if (curr[j] > best) {
+          best = curr[j];
+          bestEnd = i;
+        }
+      }
+    }
+    prev = curr;
+  }
+  return best > 0 ? [bestEnd - best, bestEnd] : null;
+}
+
 export function highlightMatchedText(text: string, query: string): string {
   const source = String(text ?? "");
   const term = normalizeSearchTerm(query);
@@ -860,64 +947,78 @@ export function highlightMatchedText(text: string, query: string): string {
   const chars = [...source];
   const flags = new Uint8Array(chars.length);
   const q = term.normalized;
-
-  // 1) 优先高亮连续子串（忽略大小写与全半角）
   const normChars = chars.map((ch) => normalizeSearchTerm(ch).normalized);
   const normJoined = normChars.join("");
-  const exactIdx = normJoined.indexOf(q);
-  if (exactIdx !== -1) {
-    // 映射 normJoined 的偏移回原始字符索引
+
+  /** 把 normJoined 上的 [from, to) 偏移映射回原字符并打标。 */
+  const flagOffsets = (from: number, to: number): void => {
     let offset = 0;
     for (let i = 0; i < chars.length; i++) {
       const len = normChars[i].length;
-      if (len > 0 && offset + len > exactIdx && offset < exactIdx + q.length) {
-        flags[i] = 1;
-      }
+      if (len > 0 && offset + len > from && offset < to) flags[i] = 1;
       offset += len;
     }
-  } else if (term.isLatinOnly) {
-    // 2) 拼音全拼或首字母匹配高亮
-    const syllables = chars.map((ch) => {
-      const norm = normalizeSearchTerm(ch).normalized;
-      return norm ? toPinyin(norm).full : "";
-    });
-    const initials = syllables.map((s) => (s ? s[0] : ""));
+  };
 
-    const fullJoined = syllables.join("");
-    const fullIdx = fullJoined.indexOf(q);
-    if (fullIdx !== -1) {
-      let offset = 0;
-      for (let i = 0; i < chars.length; i++) {
-        const len = syllables[i].length;
-        if (len > 0 && offset + len > fullIdx && offset < fullIdx + q.length) {
-          flags[i] = 1;
-        }
-        offset += len;
-      }
-    } else {
-      const initJoined = initials.join("");
-      const initIdx = initJoined.indexOf(q);
-      if (initIdx !== -1) {
-        let offset = 0;
-        for (let i = 0; i < chars.length; i++) {
-          const len = initials[i].length;
-          if (len > 0 && offset + len > initIdx && offset < initIdx + q.length) {
-            flags[i] = 1;
-          }
-          offset += len;
-        }
-      }
+  const flagRun = (run: [number, number] | null): boolean => {
+    if (!run) return false;
+    for (let i = run[0]; i <= run[1]; i++) flags[i] = 1;
+    return true;
+  };
+
+  let done = false;
+
+  // 1) 连续子串（忽略大小写、全半角、标点空白）
+  const exactIdx = normJoined.indexOf(q);
+  if (exactIdx !== -1) {
+    flagOffsets(exactIdx, exactIdx + q.length);
+    done = true;
+  }
+
+  // 2) 形近字：按 canonical 做连续子串
+  if (!done && term.hasCjk) {
+    const canonJoined = canonicalizeSimilarChars(normJoined);
+    const idx = canonJoined.indexOf(term.canonical);
+    if (idx !== -1) {
+      flagOffsets(idx, idx + term.canonical.length);
+      done = true;
     }
-  } else {
-    // 3) 形近字 / 编辑距离：高亮与搜索词相同或形近的字符
-    const qCharSet = new Set([...q]);
-    const qCanonSet = new Set([...term.canonical]);
-    for (let i = 0; i < chars.length; i++) {
-      const nc = normChars[i];
-      if (!nc) continue;
-      if (qCharSet.has(nc) || qCanonSet.has(canonicalizeSimilarChars(nc))) {
-        flags[i] = 1;
-      }
+  }
+
+  const readings = chars.map((_, i) => readingsOfNorm(normChars[i]));
+
+  // 3) 拉丁查询：全拼 / 首字母（支持多音字、按音节边界对齐）。
+  //    两条都可能命中时取覆盖字符更多的一条：例如 "sh" 对「上海花园」，
+  //    全拼前缀只能亮「上」，首字母完整命中应亮「上海」。
+  if (!done && term.isLatinOnly) {
+    const fullRun = matchPinyinRun(readings, q, "full");
+    const initRun = matchPinyinRun(readings, q, "init");
+    const chosen = fullRun && initRun
+      ? (initRun[1] - initRun[0] > fullRun[1] - fullRun[0] ? initRun : fullRun)
+      : fullRun ?? initRun;
+    done = flagRun(chosen);
+  }
+
+  // 4) 中文查询的同音/近音：用查询自己的全拼去对齐，得到连续区间
+  if (!done && term.hasCjk) {
+    const qFull = toPinyin(q).full;
+    done = flagRun(matchPinyinRun(readings, qFull, "full"));
+  }
+
+  // 5) 兜底：只高亮最长公共连续片段（≥2 字），避免整句里散落的单字乱亮
+  if (!done) {
+    const run = longestCommonRun(normJoined, q);
+    if (run && (run[1] - run[0] >= 2 || q.length <= 2)) {
+      flagOffsets(run[0], run[1]);
+    }
+  }
+
+  // 被标点/空白隔开的两段高亮合并成一段，避免 <mark> 被切碎
+  for (let i = 1; i < chars.length - 1; i++) {
+    if (flags[i] === 0 && normChars[i] === "" && flags[i - 1] === 1) {
+      let j = i;
+      while (j < chars.length && normChars[j] === "" && flags[j] === 0) j++;
+      if (j < chars.length && flags[j] === 1) for (let k = i; k < j; k++) flags[k] = 1;
     }
   }
 

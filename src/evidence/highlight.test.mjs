@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { highlightMatchedText, createFuzzySearchIndex } from "./fuzzy-search.ts";
+
+const marked = (html) => [...html.matchAll(/<mark class="loc-hl">(.*?)<\/mark>/gu)].map((m) => m[1]);
+
+test("高亮：多音字全拼/首字母能对上（zhangle / zlxq / lqdx）", () => {
+  assert.deepEqual(marked(highlightMatchedText("长乐小区", "zhangle")), ["长乐"]);
+  assert.deepEqual(marked(highlightMatchedText("长乐小区", "zlxq")), ["长乐小区"]);
+  assert.deepEqual(marked(highlightMatchedText("兰侨大厦", "lqdx")), ["兰侨大厦"]);
+});
+
+test("高亮：不在音节边界上的字母不乱亮（ang 不亮“长宁花园”）", () => {
+  assert.deepEqual(marked(highlightMatchedText("长宁花园", "ang")), []);
+});
+
+test("高亮：首字母命中优先于“首音节前缀”，不把“上海”只亮成“上”", () => {
+  assert.deepEqual(marked(highlightMatchedText("上海花园", "sh")), ["上海"]);
+  assert.deepEqual(marked(highlightMatchedText("长虹小区", "ch")), ["长虹"]);
+  // 全拼仍按完整音节/前缀高亮
+  assert.deepEqual(marked(highlightMatchedText("长乐小区", "chang")), ["长"]);
+  assert.deepEqual(marked(highlightMatchedText("上海花园", "shangh")), ["上海"]);
+});
+
+test("高亮：罗马数字经 NFKC 展开后不错位", () => {
+  assert.deepEqual(marked(highlightMatchedText("紫竹花苑Ⅱ期", "zzhyiiq")), ["紫竹花苑Ⅱ期"]);
+});
+
+test("高亮：同音错字得到连续区间；空格不把高亮切碎", () => {
+  assert.deepEqual(marked(highlightMatchedText("荻泾花园", "狄泾花园")), ["荻泾花园"]);
+  assert.deepEqual(marked(highlightMatchedText("玉兰香苑二期 A 块", "玉兰香苑二期A块")), ["玉兰香苑二期 A 块"]);
+});
+
+test("高亮：输出始终转义 HTML，且无关字符不散落高亮", () => {
+  assert.equal(highlightMatchedText("<b>花苑</b>", "x"), "&lt;b&gt;花苑&lt;/b&gt;");
+  assert.deepEqual(marked(highlightMatchedText("浦东紫竹花苑一院", "紫竹花院")), ["紫竹花苑"]);
+});
+
+test("多音字展开只用白名单：长乐三种读音都能搜到，且不被生僻读音挤掉", () => {
+  const idx = createFuzzySearchIndex([
+    { id: "a", name: "长乐小区", city: "上海市", district: "徐汇区" },
+    { id: "b", name: "万航渡路1424弄58号楼周边点位", city: "上海市", district: "静安区" },
+  ]);
+  for (const q of ["changle", "zhangle", "zlxq"]) assert.equal(idx.search(q)[0]?.entry.id, "a", q);
+  assert.equal(idx.search("wanhangdulu")[0]?.entry.id, "b");
+});
+
