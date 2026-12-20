@@ -11,13 +11,17 @@
  */
 import type { PhotoObservationResult } from "../core/types.internal.ts";
 import type { PhotoRoom } from "../photo/prompt.ts";
-import type { CrossRoomObservation } from "../photo/validate.ts";
+import { SAFE_UNKNOWN_REASON, type CrossRoomObservation } from "../photo/validate.ts";
 import { resolvePhotoRooms, UNCLASSIFIED_ROOM } from "./photo-rooms.ts";
 import { verificationObservations } from "./verification.ts";
 
 interface PhotoObservationWithRoomsResult extends PhotoObservationResult {
   photoRooms?: PhotoRoom[];
   crossRoomObservations?: CrossRoomObservation[];
+  /** 后端可选的降级/异常提示字段，内容需先过安全边界才会展示。 */
+  warnings?: unknown;
+  degraded?: unknown;
+  notice?: unknown;
 }
 
 interface ServicePhoto {
@@ -126,30 +130,71 @@ export function unrelatedErrorMessage(payload: unknown, count: number): string |
   return `第 ${sorted.join("、")} 张照片可能与房源无关，请移除或替换后重试。${keptSuffix}`;
 }
 
+/** 错误码未覆盖时，按 HTTP 状态码给出更贴近原因、仍可操作的兜底文案。 */
+const STATUS_FALLBACK_MESSAGES: Record<number, string> = {
+  400: "照片请求格式无效，请重新选择照片后再试。",
+  413: "照片请求超过大小限制，请减少照片后重试。",
+  429: "请求过于频繁，请稍后再试。",
+  502: "模型服务暂时无法完成分析，请稍后重试。",
+  503: "模型服务暂时不可用，请稍后重试。",
+  504: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
+};
+
+/** 与 src/photo/validate.ts、core/errors.ts 同源的安全边界：上游文本先过这里才能展示。 */
+const UNSAFE_TEXT = /(?:data:[^,\s]*base64|file:\/\/|\b[a-z]:[\\/]|(?:^|\s)\/(?:Users|home|tmp|private|mnt)\/|\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]|\bBearer\s+\S+|\bAIza[\w-]{20,}|\bsk-(?:proj-)?[\w-]{15,}|\b(?:gh[pousr]_|github_pat_)[\w]{15,}|[A-Za-z0-9+/]{80,}={0,2})/iu;
+const FORBIDDEN_TEXT = /串串房|甲醛|承重墙|产权|合同真实|违法|违规|结构安全/u;
+const CONTROL_TEXT = /[\u0000-\u001f\u007f<>\u202a-\u202e\u2066-\u2069]/gu;
+const MAX_NOTICE_LENGTH = 120;
+
+/**
+ * 只透传「中文 + 安全 + 有界」的服务端提示。
+ * 不含中文、超长、命中敏感词，或疑似包含密钥/路径/上游原始错误的文本一律丢弃，
+ * 由调用方回退到本地兜底文案，避免把不可信内容带给用户。
+ */
+function safeNoticeText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const text = value.replace(CONTROL_TEXT, " ").replace(/\s+/gu, " ").trim();
+  if (!text || text.length > MAX_NOTICE_LENGTH) return "";
+  if (!/[\u4e00-\u9fff]/u.test(text)) return "";
+  // 展示原文以保留中文标点，同时用兼容归一化结果兜底拦截全角等变体绕过。
+  const probe = text.normalize("NFKC");
+  if (FORBIDDEN_TEXT.test(text) || FORBIDDEN_TEXT.test(probe)) return "";
+  if (UNSAFE_TEXT.test(text) || UNSAFE_TEXT.test(probe)) return "";
+  return text;
+}
+
+/**
+ * 非 2xx 的展示文案优先级：
+ *   1. 已知错误码 → API_ERROR_MESSAGES；
+ *   2. 未知错误码但服务端返回了合法中文安全提示 → 直接透传；
+ *   3. HTTP 状态码兜底；
+ *   4. 通用兜底（本地接口不可用）。
+ */
+export function apiFailureMessage(status: number, payload?: unknown): string {
+  const body = payload && typeof payload === "object"
+    ? payload as { code?: unknown; message?: unknown }
+    : {};
+  if (typeof body.code === "string") {
+    const mapped = API_ERROR_MESSAGES[body.code];
+    if (typeof mapped === "string") return mapped;
+  }
+  const serverMessage = safeNoticeText(body.message);
+  if (serverMessage) return serverMessage;
+  return STATUS_FALLBACK_MESSAGES[status] ?? "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。";
+}
+
 async function responseError(response: Response, count: number): Promise<Error> {
-  let code = "";
   let payload: unknown = null;
   try {
     payload = await response.json();
-    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-      const record = payload as { code?: unknown };
-      if (response.status === 422 && record.code === "UNRELATED_PHOTOS") {
-        const message = unrelatedErrorMessage(payload, count);
-        if (message) {
-          const error = new Error(message) as Error & { code?: string };
-          error.code = "UNRELATED_PHOTOS";
-          return error;
-        }
-      }
-      if (typeof record.code === "string") code = record.code;
-    }
   } catch {
     // A static host or unavailable local middleware need not return JSON.
   }
-  const message = API_ERROR_MESSAGES[code];
-  return new Error(typeof message === "string"
-    ? message
-    : "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
+  if (response.status === 422) {
+    const message = unrelatedErrorMessage(payload, count);
+    if (message) return Object.assign(new Error(message), { code: "UNRELATED_PHOTOS" });
+  }
+  return new Error(apiFailureMessage(response.status, payload));
 }
 
 function isObservationResult(value: unknown): value is PhotoObservationWithRoomsResult {
@@ -203,6 +248,91 @@ function buildCrossRoomObservations(
     if (evidence.length >= 2 && rooms.size >= 2) list.push({ evidence, verification });
   }
   return list;
+}
+
+export interface ReportNotice {
+  title: string;
+  message: string;
+}
+
+export interface ReportStatus extends ReportNotice {
+  code: "empty" | "unassessable" | "unclassified";
+  level: "info" | "warning";
+}
+
+/** buildReport 的本地兜底说明；与 normalizeObservations 补齐的兜底原因都要识别为「无有效观察」。 */
+const LOCAL_FALLBACK_REASON = "画面中看不到足以判断这一项的内容。";
+const FALLBACK_REASONS = new Set<string>([SAFE_UNKNOWN_REASON, LOCAL_FALLBACK_REASON]);
+
+/**
+ * 请求成功但结果异常/降级时，给出克制的状态标识与可操作文案。
+ * 不编造分数，也不使用合规敏感词；正常结果返回 null，界面维持原样。
+ */
+function buildStatus(
+  photos: ServicePhoto[],
+  observations: ReportObservation[],
+  visible: ReportVisible[],
+  limitations: ReportObservation[],
+  roomLabels: string[],
+): ReportStatus | null {
+  if (!photos.length) return null;
+
+  const nothingObserved = observations.length === 0 && visible.length === 0 && limitations.length === 0;
+  if (nothingObserved) {
+    return {
+      code: "empty",
+      level: "warning",
+      title: "未能从照片中得到有效观察",
+      message: "本次照片没有返回可判断的画面信息，可能不是房源室内照片，或画面过暗、模糊、遮挡严重。建议重新选择光照充足、能看清整体空间的室内照片。",
+    };
+  }
+
+  if (observations.length === 0 && visible.length === 0) {
+    const allFallback = limitations.length > 0 && limitations.every((item) => FALLBACK_REASONS.has(item.phenomenon));
+    return {
+      code: "unassessable",
+      level: "warning",
+      title: "照片信息不足，未能判断具体线索",
+      message: allFallback
+        ? "照片里看不到足以判断的画面，可能不是典型室内视角，或画面过暗、模糊、遮挡严重。建议重新选择光照充足、能看清整体空间的室内照片。"
+        : "画面多被遮挡或角度受限，未能从照片中判断出可到现场核实的线索。建议补充能看清窗边、墙脚与厨卫的室内照片。",
+    };
+  }
+
+  const hasItems = observations.length > 0 || visible.length > 0 || limitations.length > 0;
+  if (hasItems && roomLabels.length > 0 && roomLabels.every((label) => label === UNCLASSIFIED_ROOM)) {
+    return {
+      code: "unclassified",
+      level: "info",
+      title: "未能识别照片对应的空间",
+      message: "系统未能判断照片属于哪个空间。可在上传时按空间选择，或标注位置，便于区分不同空间。",
+    };
+  }
+
+  return null;
+}
+
+/** 兼容后端可选的 warnings / degraded / notice 字段，不合规内容直接丢弃。 */
+function buildNotices(result: PhotoObservationWithRoomsResult): ReportNotice[] {
+  const notices: ReportNotice[] = [];
+  const push = (value: unknown) => {
+    if (value && typeof value === "object") {
+      const row = value as { title?: unknown; message?: unknown; text?: unknown };
+      const message = safeNoticeText(row.message) || safeNoticeText(row.text);
+      if (message) notices.push({ title: safeNoticeText(row.title) || "服务提示", message });
+      return;
+    }
+    const text = safeNoticeText(value);
+    if (text) notices.push({ title: "服务提示", message: text });
+  };
+
+  if (Array.isArray(result.warnings)) result.warnings.forEach(push);
+  else push(result.warnings);
+  push(result.notice);
+  if (result.degraded === true || result.degraded === "true") {
+    notices.push({ title: "降级结果", message: "本次分析在降级模式下完成，部分观察项可能不完整，请结合现场情况核实。" });
+  }
+  return notices;
 }
 
 export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
@@ -269,6 +399,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
   }
 
   const pendingCount = verificationObservations({ observations }).length;
+  const status = buildStatus(photos, observations, visible, limitations, resolvedRooms);
   const summary = photos.length
     ? `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
     : "本次没有可分析的照片。";
@@ -282,6 +413,9 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
     overallScore: null as number | null,
     photoRooms: result.photoRooms ?? [],
     crossRoomObservations: buildCrossRoomObservations(photos, indexById, result),
+    // 请求成功但结果异常/降级时的状态标识与提示；正常结果为 null / 空数组。
+    status,
+    notices: buildNotices(result),
   };
 }
 
