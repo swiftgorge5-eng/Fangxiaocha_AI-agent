@@ -544,6 +544,125 @@ function charSimilarityScore(queryNorm: string, targetNorm: string): number {
   return Math.min(1, levSim + prefixBonus + containsBonus);
 }
 
+/** 查询末尾多写/少写的通用后缀（只收多字后缀；单字「苑/园/院」不剥，避免误伤真实名称）。 */
+const QUERY_GENERIC_SUFFIX_RE = /(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园)$/u;
+/** 只剩通用词时不能当回退查询，否则「上海小区」会被拆成「小区」召回一堆无关结果。 */
+const QUERY_GENERIC_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|大楼|大厦|广场|中心|商厦)$/u;
+
+interface QueryPrefixSets {
+  city: readonly string[];
+  district: readonly string[];
+  districtBare: readonly string[];
+  /** 仅由行政区划词构成，不能作为回退查询（如「上海」「浦东」「新区」）。 */
+  all: ReadonlySet<string>;
+}
+
+function sortLongestFirst(values: Iterable<string>): string[] {
+  return [...new Set(values)]
+    .filter((value) => value.length >= 2)
+    .sort((a, b) => b.length - a.length || a.localeCompare(b));
+}
+
+/** 从索引条目收集城市/区县前缀（含「上海市」→「上海」、「浦东新区」→「浦东」），供带地名查询回退。 */
+function buildQueryPrefixSets<T extends CommunityEntry>(entries: readonly T[]): QueryPrefixSets {
+  const city = new Set<string>(["上海", "上海市"]);
+  const district = new Set<string>();
+  const districtBare = new Set<string>();
+
+  for (const entry of entries) {
+    if (!entry) continue;
+    const c = normalizeSearchTerm(typeof entry.city === "string" ? entry.city : "").normalized;
+    if (c.length >= 2) {
+      city.add(c);
+      const bare = c.replace(/市$/u, "");
+      if (bare.length >= 2) city.add(bare);
+    }
+    const d = normalizeSearchTerm(typeof entry.district === "string" ? entry.district : "").normalized;
+    if (d.length >= 3 && /(?:新区|区|县)$/u.test(d)) {
+      district.add(d);
+      const bare = d.replace(/(?:新区|区|县)$/u, "");
+      if (bare.length >= 2) districtBare.add(bare);
+    }
+  }
+
+  const cityList = sortLongestFirst(city);
+  const districtList = sortLongestFirst(district);
+  const bareList = sortLongestFirst(districtBare)
+    .filter((value) => !cityList.includes(value) && !districtList.includes(value));
+  return {
+    city: cityList,
+    district: districtList,
+    districtBare: bareList,
+    all: new Set([...cityList, ...districtList, ...bareList, "新区", "区", "县", "市"]),
+  };
+}
+
+function longestPrefixOf(value: string, prefixes: readonly string[]): string {
+  for (const prefix of prefixes) {
+    if (value.length > prefix.length && value.startsWith(prefix)) return prefix;
+  }
+  return "";
+}
+
+/**
+ * 原始查询无结果时，按“代价从小到大”生成回退查询：
+ *   1. 去掉末尾多写的「小区/花园/公寓…」（如 尚景园小区 → 尚景园）
+ *   2. 去掉城市/区县前缀（如 上海尚景园 / 闵行区尚景园 → 尚景园）
+ *   3. 两者组合（如 上海市闵行区尚景园小区 → 尚景园）
+ * 顺序很重要：先试「静安新城小区 → 静安新城」，再试「静安 + 新城小区」，
+ * 避免把含区名的社区名误拆。回退只在原始查询零结果时启用，不影响正常命中。
+ */
+function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): NormalizedTerm[] {
+  const start = term.normalized;
+  // 带「小区」等显式后缀时允许回退到两字名（张园小区 → 张园）；否则至少三字，避免「浦东机场 → 机场」。
+  const minLen = QUERY_GENERIC_SUFFIX_RE.test(start) ? 2 : 3;
+  const accepted = (value: string): boolean =>
+    value.length >= minLen
+    && value !== start
+    && !prefixes.all.has(value)
+    && !QUERY_GENERIC_ONLY_RE.test(value);
+
+  const best = new Map<string, number>([[start, 0]]);
+  const queue: Array<{ value: string; cost: number }> = [{ value: start, cost: 0 }];
+
+  while (queue.length > 0 && best.size < 40) {
+    queue.sort((a, b) => a.cost - b.cost || b.value.length - a.value.length || a.value.localeCompare(b.value));
+    const current = queue.shift()!;
+    if (current.cost >= 8 || current.cost > (best.get(current.value) ?? Number.POSITIVE_INFINITY)) continue;
+
+    const enqueue = (next: string, extra: number): void => {
+      if (!accepted(next)) return;
+      const nextCost = current.cost + extra;
+      const known = best.get(next);
+      if (known === undefined || nextCost < known) {
+        best.set(next, nextCost);
+        queue.push({ value: next, cost: nextCost });
+      }
+    };
+
+    const suffixStripped = current.value.replace(QUERY_GENERIC_SUFFIX_RE, "");
+    if (suffixStripped !== current.value) enqueue(suffixStripped, 1);
+
+    const cityPrefix = longestPrefixOf(current.value, prefixes.city);
+    if (cityPrefix) enqueue(current.value.slice(cityPrefix.length), 2);
+
+    const districtPrefix = longestPrefixOf(current.value, prefixes.district);
+    if (districtPrefix) {
+      enqueue(current.value.slice(districtPrefix.length), 2);
+    } else {
+      const barePrefix = longestPrefixOf(current.value, prefixes.districtBare);
+      if (barePrefix) enqueue(current.value.slice(barePrefix.length), 3);
+    }
+  }
+
+  return [...best.entries()]
+    .filter(([value]) => value !== start)
+    .sort((a, b) => a[1] - b[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([value]) => normalizeSearchTerm(value))
+    .filter((candidate) => candidate.normalized && candidate.normalized !== start);
+}
+
 export function createFuzzySearchIndex<T extends CommunityEntry>(
   entries: readonly T[],
 ): FuzzySearchIndex<T> {
@@ -583,12 +702,22 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       indexed[order[rank]].sortRank = rank;
     }
 
+    const queryPrefixes = buildQueryPrefixSets(entries);
+
   return {
     size: indexed.length,
     search(query: string, options: FuzzySearchOptions = {}): FuzzySearchMatch<T>[] {
-      const term = normalizeSearchTerm(query);
-      if (!term.normalized) return [];
+      const baseTerm = normalizeSearchTerm(query);
+      if (!baseTerm.normalized) return [];
+      const attempts = [baseTerm, ...queryFallbackTerms(baseTerm, queryPrefixes)];
 
+      // 原始查询有 exact/alias/形近/包含（>=80）时立即采用，正常命中路径完全不变。
+      // 原始查询零结果或只有弱匹配（编辑距离/拼音，<=75）时，才比较去后缀/去行政区前缀的回退结果。
+      let attemptNo = 0;
+      let baseHadResults = false;
+      let bestTopScore = -1;
+      let bestResults: FuzzySearchMatch<T>[] | null = null;
+      for (const term of attempts) {
       const q = term.normalized;
       const qCanonical = term.canonical;
       const qLen = q.length;
@@ -827,16 +956,34 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         return a.sortRank - b.sortRank;
       });
 
-      const defaultLimit = qLen <= 2 ? 20 : 50;
-      const limit = options.limit ?? defaultLimit;
-      const sliced = limit > 0 ? results.slice(0, limit) : results;
-      return sliced.map(({ entry, score, reason, matchedText, charSimilarity }) => ({
-        entry,
-        score,
-        reason,
-        matchedText,
-        charSimilarity,
-      }));
+      if (results.length > 0) {
+        const defaultLimit = qLen <= 2 ? 20 : 50;
+        const limit = options.limit ?? defaultLimit;
+        const sliced = limit > 0 ? results.slice(0, limit) : results;
+        const mapped = sliced.map(({ entry, score, reason, matchedText, charSimilarity }) => ({
+          entry,
+          score,
+          reason,
+          matchedText,
+          charSimilarity,
+        }));
+        const topScore = results[0].score;
+        if (attemptNo === 0) {
+          baseHadResults = true;
+          if (topScore >= 80) return mapped;
+          // 原始查询只有弱匹配时先保留它；后续回退结果必须更强才会覆盖。
+          bestTopScore = topScore;
+          bestResults = mapped;
+        } else if (topScore > bestTopScore && (!baseHadResults || topScore >= 90)) {
+          // 避免「东源新村」被剥成「东源」后，让「东源大厦」的 contains(80) 盖掉原本的编辑距离结果。
+          bestTopScore = topScore;
+          bestResults = mapped;
+        }
+        if (bestTopScore === 100) break;
+      }
+      attemptNo += 1;
+      }
+      return bestResults ?? [];
     },
   };
 }
