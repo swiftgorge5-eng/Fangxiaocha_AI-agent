@@ -107,6 +107,24 @@ test("逆地理自带 POI 是商铺/酒店时，不能把店名当小区名回�
   assert.equal(place.communityName, "");
 });
 
+test("逆地理自带 POI 是住宅+购物混合分类时，不当小区名回填", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市浦东新区东门大街260号观海坊美食街",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [],
+    pois: [
+      {
+        name: "观海坊(靓海商场店)",
+        distance: "54",
+        type: "商务住宅;住宅区;住宅小区|购物服务;购物相关场所;购物相关场所",
+      },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "address");
+  assert.equal(place.communityName, "");
+});
+
 test("逆地理自带 POI 是「小区名+门牌」复合名时仍按住宅点采用", () => {
   const place = placeFromRegeocode({
     formattedAddress: "上海市浦东新区南码头路240弄",

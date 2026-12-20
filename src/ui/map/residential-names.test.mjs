@@ -32,6 +32,45 @@ test("只有通用后缀的空名（小区/花园/公寓/苑…）不能当小�
   }
 });
 
+test("含商业词的社区名（车站新村/地铁家园）仍算住宅，裸车站/酒店仍挡", () => {
+  for (const n of ["车站新村南1区", "地铁家园"]) {
+    assert.equal(looksResidential(n), true, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10, type: "商务住宅;住宅区;住宅小区" }), true, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10 }), true, n);
+  }
+  for (const n of ["上海某某车站", "如家商旅酒店(长风公园店)", "某某超市"]) {
+    assert.equal(looksResidential(n), false, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10, type: "商务住宅;住宅区;住宅小区" }), false, n);
+  }
+});
+
+test("高德多分类 POI 只有全部分类都是住宅时才当住宅（混杂购物/文化要挡掉）", () => {
+  assert.equal(
+    isResidentialPoi({
+      name: "观海坊(靓海商场店)",
+      distance: 54,
+      type: "商务住宅;住宅区;住宅小区|购物服务;购物相关场所;购物相关场所",
+    }),
+    false,
+  );
+  assert.equal(
+    isResidentialPoi({
+      name: "某某社区中心",
+      distance: 30,
+      type: "商务住宅;住宅区;社区中心|科教文化服务;文化宫;文化宫",
+    }),
+    false,
+  );
+  assert.equal(
+    isResidentialPoi({
+      name: "金纺苑",
+      distance: 20,
+      type: "商务住宅;住宅区;住宅小区",
+    }),
+    true,
+  );
+});
+
 test("以小区结尾的“XX路1455弄小区”是真小区，裸门牌仍被挡", () => {
   assert.equal(isResidentialPoi({ name: "中山北路2185弄小区", distance: 10, type: "商务住宅;住宅区;住宅小区" }), true);
   assert.equal(isResidentialPoi({ name: "潮州路536号", distance: 10, type: "商务住宅;住宅区;住宅小区" }), false);

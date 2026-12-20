@@ -51,7 +51,7 @@ export function cleanName(value: unknown): string {
 }
 
 /** 期数 / 方位 / 地块 / 楼栋形态 / 括号备注等“尾巴”：中远两湾城三期、金华苑南区、宝林六村西块、呼玛一村西南块、宝钢十村多层都是住宅。 */
-const COMMUNITY_TAIL = "(?:\\s*(?:[（(][^）)]{0,12}[）)]|[一二三四五六七八九十百0-9]+期|[东西南北中]{0,2}[区块组团栋]|[A-Za-z][0-9]?[区块组团]?|[0-9]+|大楼|多层|高层|小高层|低层))*";
+const COMMUNITY_TAIL = "(?:\\s*(?:[（(][^）)]{0,12}[）)]|[一二三四五六七八九十百0-9]+期|[东西南北中]{0,2}[0-9]*[区块组团栋]|[A-Za-z][0-9]?[区块组团]?|[0-9]+|大楼|多层|高层|小高层|低层))*";
 const COMMUNITY_SUFFIX_SOURCE = "小区|花园|花苑|家园|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村|城|邸|居|寓|阁|轩|郡|墅|景|华庭|名邸|嘉园|世家|大家园|半岛|雅筑|河畔|新都|二村|三村|四村|五村|六村|七村|八村|九村|十村";
 const COMMUNITY_SUFFIX = new RegExp(`(?:${COMMUNITY_SUFFIX_SOURCE})${COMMUNITY_TAIL}$`, "u");
 /**
@@ -67,7 +67,7 @@ const COMMUNITY_WITH_ADDRESS = new RegExp(
  * 行政、商业、工程类名称：既不能当小区名，也不能作为 500m 命名的可信证据。
  * 尤其「人民政府」也以「府」结尾、「美丽家园」也以「家园」结尾，只看后缀会把它们误判成住宅。
  */
-const NON_RESIDENTIAL_NAME = /(人民政府|政府|委员会|街道办|办事处|管理中心|党群服务中心|法院|检察院|公安|派出所|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园$|商城|批发|市场|停车场|车站|地铁|公司|银行|美丽家园|综合修缮|改造|工程|项目|地块)/u;
+const NON_RESIDENTIAL_NAME = /(人民政府|政府|委员会|街道办|办事处|管理中心|党群服务中心|法院|检察院|公安|派出所|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园$|商城|批发|市场|停车场|(?:地铁站?|车站)$|公司|银行|美丽家园|综合修缮|改造|工程|项目|地块)/u;
 /** 只有通用后缀、没有具体小区名的名称（如「小区」「花园」「美丽家园」）。 */
 const GENERIC_NAME = /^(小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|坊|村|美丽家园|综合修缮|改造|工程|项目|地块)$/u;
 
@@ -129,12 +129,19 @@ const ENDS_WITH_COMMUNITY = /(小区|新村|花园|家园|公寓)$/u;
 /** 只有「住宅区 / 住宅小区」才算住宅；「商务住宅相关」是写字楼那类。 */
 const RESIDENTIAL_TYPE = /住宅小区|住宅区/u;
 
+/** 高德多分类 POI 用 `|` 分隔；只有全部分类都是住宅区/住宅小区才按住宅类型放行。 */
+function isResidentialType(type: string): boolean {
+  const parts = String(type ?? "").split("|").map((part) => part.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => RESIDENTIAL_TYPE.test(part));
+}
+
 export function isResidentialPoi(poi: ResidentialPoi): boolean {
   const name = cleanName(poi.name);
   if (!name) return false;
   if (isAdministrativeOrGenericName(name)) return false;
-  if (poi.type && !RESIDENTIAL_TYPE.test(poi.type)) return false;
-  if (COMMERCIAL_HINT.test(name)) return false;
+  if (poi.type && !isResidentialType(poi.type)) return false;
+  // 名称里带住宅主体时，允许「车站新村」「地铁家园」这类含商业词的社区名；裸「XX酒店/超市」仍挡掉。
+  if (COMMERCIAL_HINT.test(name) && !looksResidential(name)) return false;
   if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name) && !looksResidential(name)) return false;
   return true;
 }
@@ -152,12 +159,12 @@ function distanceOf(item: { distance?: string | number }): number {
 function isResidentialGeocodePoi(poi: { name?: string; type?: string }): boolean {
   const name = cleanName(poi?.name);
   if (!name) return false;
-  if (isAdministrativeOrGenericName(name) || COMMERCIAL_HINT.test(name)) return false;
+  if (isAdministrativeOrGenericName(name) || (COMMERCIAL_HINT.test(name) && !looksResidential(name))) return false;
   if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name) && !looksResidential(name)) return false;
   const type = typeof poi?.type === "string" ? poi.type : "";
-  if (type && RESIDENTIAL_TYPE.test(type)) return true;
-  // 文字形式的非住宅分类（如“餐饮服务;咖啡厅”）直接否决；数字编码或无分类则看名字。
-  if (type && /[^\d;\s]/u.test(type)) return false;
+  if (type && isResidentialType(type)) return true;
+  // 文字形式的非住宅分类（含混合分类，如住宅+购物）直接否决；数字编码或无分类则看名字。
+  if (type && type.split("|").some((part) => /[^\d;\s]/u.test(part.trim()))) return false;
   return looksResidential(name);
 }
 
