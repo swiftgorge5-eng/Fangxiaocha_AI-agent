@@ -353,6 +353,104 @@ test("多图观察器：模型未返回 photoRooms 时每张补 unknown", async 
   ]);
 });
 
+test("多图观察器：模型把 photoRooms 嵌进 observations 行内时仍按 photoId 归一", async () => {
+  const result = await runMultiroom({
+    schema_version: 1,
+    observations: [
+      {
+        photoId: "p1",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["左侧大面积窗户引进明亮光线"],
+        photoRooms: [{ photoId: "p1", room: "living_room" }],
+      },
+      {
+        photoId: "p2",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["后方大面积窗户透进自然光"],
+        photoRooms: [{ photoId: "p2", room: "bedroom" }],
+      },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "living_room" },
+    { photoId: "p2", room: "bedroom" },
+  ]);
+});
+
+test("多图观察器：嵌套 photoRooms 不得把 p1 行内的标签污染给 p2", async () => {
+  const result = await runMultiroom({
+    schema_version: 1,
+    observations: [
+      {
+        photoId: "p1",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["左侧窗户较亮"],
+        photoRooms: [{ photoId: "p2", room: "kitchen" }],
+      },
+      {
+        photoId: "ghost",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["无效行"],
+        photoRooms: [{ photoId: "p1", room: "bedroom" }],
+      },
+    ],
+  });
+  assert.deepEqual(result.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
+});
+
+test("多图观察器：顶层与嵌套标签冲突时安全降级 unknown，一致时保留", async () => {
+  const conflict = await runMultiroom({
+    photoRooms: [{ photoId: "p1", room: "living_room" }],
+    observations: [
+      {
+        photoId: "p1",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["左侧窗户较亮"],
+        photoRooms: [{ photoId: "p1", room: "kitchen" }],
+      },
+    ],
+  });
+  assert.deepEqual(conflict.photoRooms, [
+    { photoId: "p1", room: "unknown" },
+    { photoId: "p2", room: "unknown" },
+  ]);
+
+  const same = await runMultiroom({
+    photoRooms: [
+      { photoId: "p1", room: "living_room" },
+      { photoId: "p2", room: "bedroom" },
+    ],
+    observations: [
+      {
+        photoId: "p1",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["左侧窗户较亮"],
+        photoRooms: [{ photoId: "p1", room: "living_room" }],
+      },
+      {
+        photoId: "p2",
+        category: "daylight_cue",
+        state: "present",
+        evidence: ["后方窗户较亮"],
+        photoRooms: [{ photoId: "p2", room: "bedroom" }],
+      },
+    ],
+  });
+  assert.deepEqual(same.photoRooms, [
+    { photoId: "p1", room: "living_room" },
+    { photoId: "p2", room: "bedroom" },
+  ]);
+});
+
 test("多图观察器：跨房间照片引用逆序返回时，各自现象仍对应正确照片", async () => {
   const result = await runMultiroom({
     photoRooms: [

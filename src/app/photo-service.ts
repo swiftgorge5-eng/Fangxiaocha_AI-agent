@@ -37,7 +37,10 @@ interface ServiceInput {
   signal?: AbortSignal;
 }
 
-interface ReportObservation {
+// Preserve structured provenance alongside display text for newly saved reports.
+type ObservationMeta = Pick<PhotoObservationResult["observations"][number], "category" | "state">;
+
+interface ReportObservation extends ObservationMeta {
   type: "risk" | "pending" | "unassessable";
   title: string;
   phenomenon: string;
@@ -46,7 +49,7 @@ interface ReportObservation {
   photoIndex: number;
 }
 
-interface ReportVisible {
+interface ReportVisible extends ObservationMeta {
   title: string;
   text: string;
   photoIndex: number;
@@ -99,13 +102,33 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
   return { id: photo.id, mimeType: match[1], data: match[2] };
 }
 
+const UNRELATED_FALLBACK_MESSAGE = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
+
 const API_ERROR_MESSAGES: Record<string, string> = {
   SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
   UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
   UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
   INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
   PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
+  UNRELATED_PHOTOS: UNRELATED_FALLBACK_MESSAGE,
 };
+
+export function unrelatedErrorMessage(payload: unknown, count: number): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const record = payload as { code?: unknown; positions?: unknown };
+  if (record.code !== "UNRELATED_PHOTOS") return null;
+  const positions = record.positions;
+  if (!Array.isArray(positions) || positions.length === 0 || positions.length > count) {
+    return UNRELATED_FALLBACK_MESSAGE;
+  }
+  if (!positions.every(n => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= count)) {
+    return UNRELATED_FALLBACK_MESSAGE;
+  }
+  if (new Set(positions).size !== positions.length) return UNRELATED_FALLBACK_MESSAGE;
+  const sorted = [...positions].sort((a, b) => a - b);
+  const keptSuffix = sorted.length < count ? "其他照片已保留。" : "";
+  return `第 ${sorted.join("、")} 张照片可能与房源无关，请移除或替换后重试。${keptSuffix}`;
+}
 
 /** 错误码未覆盖时，按 HTTP 状态码给出更贴近原因、仍可操作的兜底文案。 */
 const STATUS_FALLBACK_MESSAGES: Record<number, string> = {
@@ -160,12 +183,16 @@ export function apiFailureMessage(status: number, payload?: unknown): string {
   return STATUS_FALLBACK_MESSAGES[status] ?? "本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。";
 }
 
-async function responseError(response: Response): Promise<Error> {
+async function responseError(response: Response, count: number): Promise<Error> {
   let payload: unknown = null;
   try {
     payload = await response.json();
   } catch {
     // A static host or unavailable local middleware need not return JSON.
+  }
+  if (response.status === 422) {
+    const message = unrelatedErrorMessage(payload, count);
+    if (message) return Object.assign(new Error(message), { code: "UNRELATED_PHOTOS" });
   }
   return new Error(apiFailureMessage(response.status, payload));
 }
@@ -310,6 +337,7 @@ function buildNotices(result: PhotoObservationWithRoomsResult): ReportNotice[] {
 
 export function buildReport(photos: ServicePhoto[], result: PhotoObservationWithRoomsResult) {
   const indexById = new Map(photos.map((photo, index) => [photo.id, index]));
+  const resolvedRooms = resolvePhotoRooms(photos, result.photoRooms);
   const observations: ReportObservation[] = [];
   const limitations: ReportObservation[] = [];
   const visible: ReportVisible[] = [];
@@ -319,17 +347,25 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
     const photoIndex = indexById.get(row.photoId);
     if (photoIndex === undefined) continue;
     const copy = CATEGORY_COPY[row.category];
-    const where = photos[photoIndex]?.room?.trim() || photos[photoIndex]?.name?.trim() || `照片 ${photoIndex + 1}`;
+    const resolvedRoom = resolvedRooms[photoIndex];
+    const where = (resolvedRoom && resolvedRoom !== UNCLASSIFIED_ROOM ? resolvedRoom : "")
+      || photos[photoIndex]?.room?.trim()
+      || photos[photoIndex]?.name?.trim()
+      || `照片 ${photoIndex + 1}`;
     const evidence = row.evidence.filter(Boolean).join("；") || "画面中看不到足以判断这一项的内容。";
+    const meta: ObservationMeta = {
+      category: row.category, state: row.evidence.some(item => item.trim()) ? row.state : "unknown",
+    };
 
     if (row.state === "present") {
       // 采光项即使“可见”也不是风险，只作为可见事实记录。
       if (row.category === "daylight_cue") {
-        visible.push({ title: `${where} · ${copy.label}`, text: evidence, photoIndex });
+        visible.push({ ...meta, title: `${where} · ${copy.label}`, text: evidence, photoIndex });
         continue;
       }
       // present 表示画面中确有可见迹象；原因未知时保留现象与对应核查动作。
       observations.push({
+        ...meta,
         type: "pending",
         title: `${where} · ${copy.label}`,
         phenomenon: evidence,
@@ -342,6 +378,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
 
     if (row.state === "absent") {
       visible.push({
+        ...meta,
         title: `${where} · 未见${copy.label}`,
         text: `${evidence}（只代表这张照片的画面，不等于现场不存在。）`,
         photoIndex,
@@ -351,6 +388,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
 
     // unknown（含自动补齐）只说明画面限制，不计待核实，也不进入现场清单。
     limitations.push({
+      ...meta,
       type: "unassessable",
       title: `${where} · ${copy.label}无法判断`,
       phenomenon: evidence,
@@ -361,8 +399,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
   }
 
   const pendingCount = verificationObservations({ observations }).length;
-  const roomLabels = resolvePhotoRooms(photos, result.photoRooms);
-  const status = buildStatus(photos, observations, visible, limitations, roomLabels);
+  const status = buildStatus(photos, observations, visible, limitations, resolvedRooms);
   const summary = photos.length
     ? `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
     : "本次没有可分析的照片。";
@@ -414,7 +451,7 @@ export function installPhotoService(): HomeSafePhotoService {
         if (error instanceof Error && error.name === "AbortError") throw error;
         throw new Error("本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。");
       }
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) throw await responseError(response, photos.length);
 
       let result: unknown;
       try {

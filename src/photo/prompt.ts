@@ -20,7 +20,7 @@ export const CATEGORY_LABELS: Readonly<Record<ObservationCategory, string>> = Ob
   daylight_cue: "自然采光线索",
 });
 
-export const PROMPT_VERSION = "photo-c3";
+export const PROMPT_VERSION = "photo-c4";
 
 /** 逐图空间标签的枚举；与 validate.ts 的归一化白名单保持一致。 */
 export const PHOTO_ROOMS = [
@@ -50,6 +50,10 @@ export function buildPrompt(photoCount: number, multiroom = false): string {
     "观察只以本次照片里看得见的像素事实为依据，挑出与居住体验有关、能在画面里指出位置的细节。",
     `本次共 ${photoCount} 张照片，每张照片前面都会标明它的 photoId。`,
     "",
+    ...(multiroom ? [
+      "先逐张判断是否与看房相关。房间、门窗、墙面污渍等局部特写和住宅设施均相关；空间难分类、光线暗或存在遮挡不能直接判为无关。",
+      '若有明确无关的照片（如纯聊天截图、自拍大头照、纯食物照），停止观察，只返回 {"unrelatedPhotoIds":["对应的原始photoId"]}，列出所有明确无关的照片。以下观察格式仅适用于没有明确无关照片时。',
+    ] : []),
     "对每张照片的下面 4 个类别分别给出结论：",
     ...OBSERVATION_CATEGORIES.map((category, index) => `${index + 1}. ${category}：${CATEGORY_LABELS[category]}`),
     "",

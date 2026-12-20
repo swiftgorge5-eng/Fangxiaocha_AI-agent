@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, apiFailureMessage } from "./photo-service.ts";
+import { buildReport, unrelatedErrorMessage, apiFailureMessage, installPhotoService } from "./photo-service.ts";
 import { verificationObservations } from "./verification.ts";
 import { normalizeObservations, SAFE_UNKNOWN_REASON } from "../photo/validate.ts";
 
@@ -206,6 +206,51 @@ test("装修类一条带位置和补漆边界的 present 加一条 unknown：合
   assert.match(report.summary, /其中 1 项需要到现场核实/u);
 });
 
+test("不限空间上传时：报告标题优先展示模型识别出的中文房间名，而非原始文件名", () => {
+  const untaggedPhotos = [
+    { id: "p1", name: "IMG_20261206_1520.jpg" },
+    { id: "p2", name: "IMG_20261206_1521.jpg" },
+  ];
+  const report = buildReport(untaggedPhotos, {
+    schema_version: 1,
+    observations: [
+      rowFor("p1", "moisture_trace", "present", ["水槽下方柜板可见浅褐色水渍"]),
+      rowFor("p1", "daylight_cue", "present", ["窗边较亮"]),
+      rowFor("p2", "partition_trace", "unknown", ["画面偏暗看不清墙角"]),
+    ],
+    photoRooms: [
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "unknown" },
+    ],
+  });
+
+  assert.equal(report.observations[0].title, "厨房 · 潮湿、水渍或霉斑");
+  assert.equal(report.visible[0].title, "厨房 · 自然采光线索");
+  assert.equal(report.limitations[0].title, "IMG_20261206_1521.jpg · 隔断、拼接或加建无法判断");
+});
+
+test("无关照片 positions：单图/全部无关不提示其他照片已保留，乱序按升序展示", () => {
+  const single = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [1] }, 1);
+  assert.equal(single, "第 1 张照片可能与房源无关，请移除或替换后重试。");
+  assert.ok(!single.includes("其他照片已保留"));
+
+  const all = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [2, 1] }, 2);
+  assert.equal(all, "第 1、2 张照片可能与房源无关，请移除或替换后重试。");
+  assert.ok(!all.includes("其他照片已保留"));
+
+  const partial = unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions: [2, 1] }, 3);
+  assert.equal(partial, "第 1、2 张照片可能与房源无关，请移除或替换后重试。其他照片已保留。");
+});
+
+test("无关照片 positions：重复、越界、非整数和非法结构返回通用错误提示", () => {
+  const fallback = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
+  for (const positions of [[1, 1], [0], [3], [1.5], ["1"], [], null, "1"]) {
+    assert.equal(unrelatedErrorMessage({ code: "UNRELATED_PHOTOS", positions }, 2), fallback, JSON.stringify(positions));
+  }
+  assert.equal(unrelatedErrorMessage({ code: "OTHER", positions: [1] }, 2), null);
+  assert.equal(unrelatedErrorMessage(null, 2), null);
+});
+
 test("错误码映射：已知错误码优先于服务端 message", () => {
   assert.equal(
     apiFailureMessage(502, { code: "UPSTREAM_FAILED", message: "厂商原始错误请勿展示" }),
@@ -307,4 +352,28 @@ test("异常结果：不合规或含敏感信息的提示字段被丢弃", () =>
     notice: { message: "sk-abcdefghijklmnopqrst" },
   });
   assert.deepEqual(report.notices, []);
+});
+
+test("照片接口错误：422 保留无关照片序号与错误码，其他状态仍使用安全提示", async () => {
+  const previousWindow = globalThis.window;
+  const previousFetch = globalThis.fetch;
+  globalThis.window = {};
+  try {
+    const service = installPhotoService();
+    const batch = ["p1", "p2"].map(id => ({ id, name: id, dataUrl: "data:image/jpeg;base64,QUJD" }));
+    globalThis.fetch = async () => Response.json(
+      { code: "UNRELATED_PHOTOS", positions: [2], message: "忽略此内容" },
+      { status: 422 },
+    );
+    await assert.rejects(service.run({ photos: batch }), {
+      code: "UNRELATED_PHOTOS",
+      message: "第 2 张照片可能与房源无关，请移除或替换后重试。其他照片已保留。",
+    });
+    globalThis.fetch = async () => new Response("Bad Gateway", { status: 502 });
+    await assert.rejects(service.run({ photos: batch }), { message: "模型服务暂时无法完成分析，请稍后重试。" });
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });

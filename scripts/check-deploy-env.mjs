@@ -49,4 +49,16 @@ if (!security) {
   console.warn("⚠ 没有找到 VITE_AMAP_SECURITY：2021-12-02 之后申请的 Key 必须带安全密钥，否则地图可能报 INVALID_USER_KEY。");
 }
 
+const coordsFile = "data/community-coords.json";
+if (existsSync(coordsFile)) {
+  try {
+    const parsed = JSON.parse(readFileSync(coordsFile, "utf8"));
+    if (parsed?.source === "demo-fixture") {
+      console.warn("⚠ 检测到 data/community-coords.json 仍是 demo-fixture 演示坐标，构建将自动跳过它；如需线上启用周边 500 米关联，请先运行 npm run coords:full。");
+    }
+  } catch {
+    console.warn("⚠ data/community-coords.json 无法解析为合法 JSON，线上空间关联将自动降级隐藏。");
+  }
+}
+
 console.log(`✓ 高德 Key 已配置（末四位 ${key.slice(-4)}）；可以构建发布产物。`);
