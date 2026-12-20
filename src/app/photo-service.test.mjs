@@ -205,3 +205,26 @@ test("装修类一条带位置和补漆边界的 present 加一条 unknown：合
   assert.equal(report.limitations.length, 1);
   assert.match(report.summary, /其中 1 项需要到现场核实/u);
 });
+
+test("不限空间上传时：报告标题优先展示模型识别出的中文房间名，而非原始文件名", () => {
+  const untaggedPhotos = [
+    { id: "p1", name: "IMG_20261206_1520.jpg" },
+    { id: "p2", name: "IMG_20261206_1521.jpg" },
+  ];
+  const report = buildReport(untaggedPhotos, {
+    schema_version: 1,
+    observations: [
+      rowFor("p1", "moisture_trace", "present", ["水槽下方柜板可见浅褐色水渍"]),
+      rowFor("p1", "daylight_cue", "present", ["窗边较亮"]),
+      rowFor("p2", "partition_trace", "unknown", ["画面偏暗看不清墙角"]),
+    ],
+    photoRooms: [
+      { photoId: "p1", room: "kitchen" },
+      { photoId: "p2", room: "unknown" },
+    ],
+  });
+
+  assert.equal(report.observations[0].title, "厨房 · 潮湿、水渍或霉斑");
+  assert.equal(report.visible[0].title, "厨房 · 自然采光线索");
+  assert.equal(report.limitations[0].title, "IMG_20261206_1521.jpg · 隔断、拼接或加建无法判断");
+});
