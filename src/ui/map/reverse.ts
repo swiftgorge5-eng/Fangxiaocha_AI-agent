@@ -50,13 +50,15 @@ export function cleanName(value: unknown): string {
     .slice(0, MAX_FIELD_LENGTH);
 }
 
-const COMMUNITY_SUFFIX = /(小区|花园|家园|公寓|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村)$/u;
+/** 期数 / 方位 / 地块 / 括号备注等“尾巴”：中远两湾城三期、金华苑南区、宝林六村西块、馨家园C1（七）都是住宅。 */
+const COMMUNITY_TAIL = "(?:\\s*(?:[（(][^）)]{0,12}[）)]|[一二三四五六七八九十百0-9]+期|[东西南北中]?[区块组团栋]|[A-Za-z][0-9]?[区块组团]?|[0-9]+))*";
+const COMMUNITY_SUFFIX = new RegExp(`(?:小区|花园|家园|公寓|新村|雅苑|苑|园|院|湾|里|庭|府|坊|村|城|邸|居|寓|阁|轩|郡|墅|景|华庭|名邸|嘉园|世家|大家园|半岛|雅筑|河畔|新都|二村|三村|四村|五村|六村|七村|八村|九村|十村)${COMMUNITY_TAIL}$`, "u");
 
 /**
  * 行政、商业、工程类名称：既不能当小区名，也不能作为 500m 命名的可信证据。
  * 尤其「人民政府」也以「府」结尾、「美丽家园」也以「家园」结尾，只看后缀会把它们误判成住宅。
  */
-const NON_RESIDENTIAL_NAME = /(人民政府|政府|委员会|街道办|办事处|管理中心|党群服务中心|法院|检察院|公安|派出所|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园|停车场|车站|地铁|公司|银行|美丽家园|综合修缮|改造|工程|项目|地块)/u;
+const NON_RESIDENTIAL_NAME = /(人民政府|政府|委员会|街道办|办事处|管理中心|党群服务中心|法院|检察院|公安|派出所|学校|小学|中学|大学|学院|幼儿园|医院|卫生院|商场|广场|大厦|中心|公园$|商城|批发|市场|停车场|车站|地铁|公司|银行|美丽家园|综合修缮|改造|工程|项目|地块)/u;
 /** 只有通用后缀、没有具体小区名的名称（如「小区」「花园」「美丽家园」）。 */
 const GENERIC_NAME = /^(小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|坊|村|美丽家园|综合修缮|改造|工程|项目|地块)$/u;
 
@@ -110,6 +112,8 @@ export function sameCommunity(left: string, right: string): boolean {
 const COMMERCIAL_HINT = /(广场|大厦|写字楼|商务|酒店|旅馆|青旅|宾馆|超市|便利店|商场|购物|影城|影院|餐厅|咖啡|银行|医院|学校|学院|大学|地铁|车站|停车场|俱乐部|会所|KTV|酒吧|美容|健身|中心|club)/iu;
 /** 形如「潮州路536号」「礼尚路88弄」的是地址，不是小区。 */
 const STREET_ADDRESS = /(路|街|道|弄|巷)\s*\d/u;
+/** “XX路1455弄小区”这类以小区结尾的是真实小区名，不是裸门牌。 */
+const ENDS_WITH_COMMUNITY = /(小区|新村|花园|家园|公寓)$/u;
 /** 只有「住宅区 / 住宅小区」才算住宅；「商务住宅相关」是写字楼那类。 */
 const RESIDENTIAL_TYPE = /住宅小区|住宅区/u;
 
@@ -119,7 +123,7 @@ export function isResidentialPoi(poi: ResidentialPoi): boolean {
   if (isAdministrativeOrGenericName(name)) return false;
   if (poi.type && !RESIDENTIAL_TYPE.test(poi.type)) return false;
   if (COMMERCIAL_HINT.test(name)) return false;
-  if (STREET_ADDRESS.test(name)) return false;
+  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name)) return false;
   return true;
 }
 
@@ -129,9 +133,28 @@ function distanceOf(item: { distance?: string | number }): number {
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 }
 
-function nearestByDistance<T extends { distance?: string | number }>(items: readonly T[] | undefined): T | undefined {
-  if (!Array.isArray(items) || items.length === 0) return undefined;
-  return [...items].sort((left, right) => distanceOf(left) - distanceOf(right))[0];
+/**
+ * 逆地理自带 POI 的弱提示也要过住宅过滤：它可能只是最近的便利店/酒店/商场，
+ * 不能把商铺名当成小区名回填（PlaceSearch 返回的 type 是文字分类，逆地理 POI 可能是数字编码）。
+ */
+function isResidentialGeocodePoi(poi: { name?: string; type?: string }): boolean {
+  const name = cleanName(poi?.name);
+  if (!name) return false;
+  if (isAdministrativeOrGenericName(name) || COMMERCIAL_HINT.test(name)) return false;
+  if (STREET_ADDRESS.test(name) && !ENDS_WITH_COMMUNITY.test(name)) return false;
+  const type = typeof poi?.type === "string" ? poi.type : "";
+  if (type && RESIDENTIAL_TYPE.test(type)) return true;
+  // 文字形式的非住宅分类（如“餐饮服务;咖啡厅”）直接否决；数字编码或无分类则看名字。
+  if (type && /[^\d;\s]/u.test(type)) return false;
+  return looksResidential(name);
+}
+
+function nearestResidentialGeocodePoi(result: RegeocodeResult): string {
+  const candidates = (Array.isArray(result.pois) ? result.pois : [])
+    .filter(isResidentialGeocodePoi)
+    .map((poi) => ({ name: cleanName(poi.name), distance: distanceOf(poi) }))
+    .sort((left, right) => left.distance - right.distance);
+  return candidates[0]?.name ?? "";
 }
 
 function nearestAoi(result: RegeocodeResult): string {
@@ -163,30 +186,41 @@ export function resolvePlace(
   // formattedAddress 已含省市区与街道，再拼 township 会重复。
   const address = (street || township).slice(0, MAX_FIELD_LENGTH);
 
-  const residential = [...residentialPois]
+  const residentialList = [...residentialPois]
     .filter(isResidentialPoi)
-    .sort((left, right) => left.distance - right.distance)[0];
+    .sort((left, right) => distanceOf(left) - distanceOf(right));
+  const residential = residentialList[0];
   const aoiName = nearestAoi(result);
-  const geocodePoiName = cleanName(nearestByDistance(result.pois)?.name);
+  const geocodePoiName = nearestResidentialGeocodePoi(result);
 
   const base = { city, district, address };
 
-  // 1) AOI 可信：要么和附近住宅 POI 同名，要么本身像住宅且没有 POI 可对照。
+  // 1) AOI 可信：要么和附近住宅 POI 同名（不一定最近，可能是隔壁小区离得更近），
+  //    要么本身像住宅且没有任何住宅 POI 可对照。
+  const aoiMatch = aoiName
+    ? residentialList.find(
+      (poi) => sameCommunity(aoiName, poi.name) && distanceOf(poi) <= AREA_MATCH_RADIUS_M,
+    )
+    : undefined;
   const aoiTrusted = aoiName !== "" && (
-    residential
-      ? sameCommunity(aoiName, residential.name) && residential.distance <= AREA_MATCH_RADIUS_M
-      : looksResidential(aoiName)
+    aoiMatch ? true : residentialList.length === 0 && looksResidential(aoiName)
   );
   if (aoiTrusted) {
-    return { ...base, communityName: aoiName, distance: residential?.distance ?? null, precision: "area" };
+    return {
+      ...base,
+      communityName: aoiName,
+      distance: aoiMatch ? distanceOf(aoiMatch) : null,
+      precision: "area",
+    };
   }
 
   // 2) 兜底：附近的住宅点足够近才采用，并保留距离让用户自己判断。
-  if (residential && residential.distance <= NEARBY_RADIUS_M) {
+  const residentialDistance = residential ? distanceOf(residential) : Number.POSITIVE_INFINITY;
+  if (residential && residentialDistance <= NEARBY_RADIUS_M) {
     return {
       ...base,
       communityName: cleanName(residential.name),
-      distance: Math.round(residential.distance),
+      distance: Math.round(residentialDistance),
       precision: "nearby",
     };
   }
