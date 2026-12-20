@@ -44,6 +44,13 @@ test("高亮：同音错字得到连续区间；空格不把高亮切碎", () =>
   assert.deepEqual(marked(highlightMatchedText("玉兰香苑二期 A 块", "玉兰香苑二期A块")), ["玉兰香苑二期 A 块"]);
 });
 
+test("高亮：查询带城市前缀/小区后缀/楼栋房间噪音时，仍能标出命中小区名", () => {
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "上海尚景园")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "上海市闵行区尚景园小区")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("中远两湾城", "中远两湾城241号楼802室")), ["中远两湾城"]);
+  assert.deepEqual(marked(highlightMatchedText("榴云新村", "榴云新村小区")), ["榴云新村"]);
+});
+
 test("高亮：输出始终转义 HTML，且无关字符不散落高亮", () => {
   assert.equal(highlightMatchedText("<b>花苑</b>", "x"), "&lt;b&gt;花苑&lt;/b&gt;");
   assert.deepEqual(marked(highlightMatchedText("浦东紫竹花苑一院", "紫竹花院")), ["紫竹花苑"]);

@@ -67,6 +67,25 @@ test("已有 contains 命中时：去后缀的 exact 可覆盖，去城市前缀
   assert.equal(top?.reason, "contains");
 });
 
+test("带楼栋/楼层/房间噪音的标签可回退到小区名，但纯门牌地址不剥", () => {
+  const noisy = createFuzzySearchIndex([
+    { id: "zy", name: "中远两湾城", city: "上海市", district: "普陀区" },
+    { id: "renmei", name: "仁美里", city: "上海市", district: "黄浦区" },
+    { id: "road", name: "控江路1455弄", city: "上海市", district: "杨浦区" },
+  ]);
+  assert.equal(noisy.search("中远两湾城241号楼802室", { city: "上海" })[0]?.entry.id, "zy");
+  assert.equal(noisy.search("中远两湾城3号楼2单元301", { city: "上海" })[0]?.entry.id, "zy");
+  assert.equal(noisy.search("仁美里三楼朝南", { city: "上海" })[0]?.entry.id, "renmei");
+  // 纯门牌地址本身是收录名，不能被剥成「控江路」
+  const exact = noisy.search("控江路1455弄", { city: "上海" })[0];
+  assert.equal(exact?.entry.id, "road");
+  assert.equal(exact?.reason, "exact");
+  const addrOnly = createFuzzySearchIndex([
+    { id: "road-base", name: "控江路", city: "上海市", district: "杨浦区" },
+  ]);
+  assert.deepEqual(addrOnly.search("控江路1455弄2号", { city: "上海" }), []);
+});
+
 test("原始命中路径不受回退影响：exact / contains / 别名排序保持", () => {
   const exact = idx.search("静安新城", { city: "上海" })[0];
   assert.equal(exact?.entry.id, "jingan");

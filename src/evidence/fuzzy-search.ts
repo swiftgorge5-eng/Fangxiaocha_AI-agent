@@ -548,6 +548,11 @@ function charSimilarityScore(queryNorm: string, targetNorm: string): number {
 const QUERY_GENERIC_SUFFIX_RE = /(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园)$/u;
 /** 只剩通用词时不能当回退查询，否则「上海小区」会被拆成「小区」召回一堆无关结果。 */
 const QUERY_GENERIC_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|大楼|大厦|广场|中心|商厦)$/u;
+/**
+ * 楼栋/楼层/房间等噪音尾巴：中远两湾城241号楼802室、仁美里三楼朝南、XX小区3号楼2单元301。
+ * 必须含「号楼/楼/栋/幢/单元/室/层/户/座」之一；裸「XX路1455弄2号」不剥，避免把真实门牌地址拆成路名。
+ */
+const QUERY_NOISE_SUFFIX_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)?(?:[0-9]+|[一二三四五六七八九十百]+)?(?:号楼|楼|栋|幢|单元|室|层|户|座).*$/u;
 
 interface QueryPrefixSets {
   city: readonly string[];
@@ -654,6 +659,9 @@ function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): No
 
     const suffixStripped = current.value.replace(QUERY_GENERIC_SUFFIX_RE, "");
     if (suffixStripped !== current.value) enqueue(suffixStripped, 1);
+
+    const noiseStripped = current.value.replace(QUERY_NOISE_SUFFIX_RE, "");
+    if (noiseStripped !== current.value) enqueue(noiseStripped, 1);
 
     const cityPrefix = longestPrefixOf(current.value, prefixes.city);
     if (cityPrefix) enqueue(current.value.slice(cityPrefix.length), 2);
