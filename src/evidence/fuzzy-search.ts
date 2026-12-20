@@ -548,6 +548,7 @@ function charSimilarityScore(queryNorm: string, targetNorm: string): number {
 const QUERY_GENERIC_SUFFIX_RE = /(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园)$/u;
 /** 只剩通用词时不能当回退查询，否则「上海小区」会被拆成「小区」召回一堆无关结果。 */
 const QUERY_GENERIC_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|大楼|大厦|广场|中心|商厦)$/u;
+const QUERY_LATIN_GENERIC_ONLY_RE = /^(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|gongyu|mingyuan)$/u;
 /**
  * 楼栋/楼层/房间等噪音尾巴：中远两湾城241号楼802室、仁美里三楼朝南、XX小区3号楼2单元301。
  * 必须含「号楼/楼/栋/幢/单元/室/层/户/座」之一；裸「XX路1455弄2号」不剥，避免把真实门牌地址拆成路名。
@@ -592,6 +593,29 @@ function buildQueryPrefixSets<T extends CommunityEntry>(entries: readonly T[]): 
     }
   }
 
+  // 全拼城市/区县前缀（shanghai、pudong、minhang…）：让 shanghaishangjingyuan 也能回退到 shangjingyuan。
+  const latinCity = new Set<string>(["shanghai", "shanghaishi"]);
+  for (const entry of entries) {
+    if (!entry) continue;
+    if (typeof entry.city === "string" && entry.city) {
+      const full = toPinyin(entry.city).full;
+      if (full) {
+        latinCity.add(full);
+        const bare = full.replace(/shi$/u, "");
+        if (bare.length >= 2) latinCity.add(bare);
+      }
+    }
+    if (typeof entry.district === "string" && /(?:新区|区|县)$/u.test(entry.district)) {
+      const full = toPinyin(entry.district).full;
+      if (full) {
+        district.add(full);
+        const bare = full.replace(/(?:xinqu|qu|xian)$/u, "");
+        if (bare.length >= 2) districtBare.add(bare);
+      }
+    }
+  }
+  for (const value of latinCity) city.add(value);
+
   const cityList = sortLongestFirst(city);
   const districtList = sortLongestFirst(district);
   const bareList = sortLongestFirst(districtBare)
@@ -604,11 +628,10 @@ function buildQueryPrefixSets<T extends CommunityEntry>(entries: readonly T[]): 
   };
 }
 
-function longestPrefixOf(value: string, prefixes: readonly string[]): string {
-  for (const prefix of prefixes) {
-    if (value.length > prefix.length && value.startsWith(prefix)) return prefix;
-  }
-  return "";
+/** 拉丁查询是否命中某个小区/别名/成员的完整全拼（而非更长拼音串里的前缀）。 */
+function isExactPinyinHit(entry: CommunityEntry, query: string): boolean {
+  const names = [entry.name, ...(entry.aliases ?? []), ...(entry.members ?? [])];
+  return names.some((name) => typeof name === "string" && name.length > 0 && toPinyin(name).full === query);
 }
 
 /** 回退词是否只是原查询去掉末尾通用后缀（小区/花园…）得到的；用于保护已有的 contains 命中。 */
@@ -639,7 +662,8 @@ function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): No
     value.length >= minLen
     && value !== start
     && !prefixes.all.has(value)
-    && !QUERY_GENERIC_ONLY_RE.test(value);
+    && !QUERY_GENERIC_ONLY_RE.test(value)
+    && !QUERY_LATIN_GENERIC_ONLY_RE.test(value);
 
   const best = new Map<string, number>([[start, 0]]);
   const queue: Array<{ value: string; cost: number }> = [{ value: start, cost: 0 }];
@@ -668,15 +692,22 @@ function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): No
     const latinSuffixStripped = current.value.replace(QUERY_LATIN_SUFFIX_RE, "");
     if (latinSuffixStripped !== current.value) enqueue(latinSuffixStripped, 1);
 
-    const cityPrefix = longestPrefixOf(current.value, prefixes.city);
-    if (cityPrefix) enqueue(current.value.slice(cityPrefix.length), 2);
-
-    const districtPrefix = longestPrefixOf(current.value, prefixes.district);
-    if (districtPrefix) {
-      enqueue(current.value.slice(districtPrefix.length), 2);
-    } else {
-      const barePrefix = longestPrefixOf(current.value, prefixes.districtBare);
-      if (barePrefix) enqueue(current.value.slice(barePrefix.length), 3);
+    // 城市/区县前缀可能互相包含（shanghai / shanghaishi、pudong / pudongxinqu），全部尝试；
+    // 避免「shanghai + 市京一村」被误拆成「shanghaishi + 境一村」。
+    for (const prefix of prefixes.city) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 2);
+      }
+    }
+    for (const prefix of prefixes.district) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 2);
+      }
+    }
+    for (const prefix of prefixes.districtBare) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 3);
+      }
     }
   }
 
@@ -741,9 +772,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       let attemptNo = 0;
       let baseHadResults = false;
       let baseTopScore = -1;
-      let baseExactPinyin = false;
       let bestTopScore = -1;
-      let bestAttemptNo = -1;
       let bestResults: FuzzySearchMatch<T>[] | null = null;
       for (const term of attempts) {
       const q = term.normalized;
@@ -996,35 +1025,29 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           charSimilarity,
         }));
         const topScore = results[0].score;
+        // 完整全拼命中（查询恰好等于本名/别名/成员的拼音，而不是更长拼音串里的前缀）按 exact 级看待；
+        // 这样 pudongxinquhuajiayuan 会选「华佳苑 huajiayuan」而不是「浦东新区华夏金桂苑 pudongxinquhua…」。
+        const exactPinyin = term.isLatinOnly && results[0].reason === "pinyin_full"
+          && isExactPinyinHit(results[0].entry, term.normalized);
+        const rankScore = exactPinyin ? Math.max(topScore, 90) : topScore;
         if (attemptNo === 0) {
           baseHadResults = true;
           baseTopScore = topScore;
-          if (topScore >= 90) return mapped;
-          // 记录 base 命中的是否本身就是精确全拼（如「晶寓小区」查 jingyuxiaoqu）；
-          // 是的话，回退去掉 xiaoqu 后同分也不能抢走它。
-          baseExactPinyin = term.isLatinOnly && [
-            results[0].entry.name,
-            ...(results[0].entry.aliases ?? []),
-            ...(results[0].entry.members ?? []),
-          ].some((name) => typeof name === "string" && toPinyin(name).full === baseTerm.normalized);
+          // exact/alias 或完整全拼直接采用，不做回退。
+          if (topScore >= 90 || exactPinyin) return mapped;
           // 原始查询只有 contains/形近/弱匹配时先保留它；后续回退结果必须更强才会覆盖。
-          bestTopScore = topScore;
-          bestAttemptNo = 0;
+          bestTopScore = rankScore;
           bestResults = mapped;
         } else if (
-          (topScore > bestTopScore && (!baseHadResults
-            || (topScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized)))))
-          // 全拼末尾多写 xiaoqu、base 不是精确全拼时，同分只替换「最初的 base 结果」；不拿更激进的剥离结果盖掉前一个回退。
-          || (topScore === bestTopScore && topScore < 80 && bestAttemptNo === 0 && term.isLatinOnly && !baseExactPinyin
-            && isSuffixOnlyFallback(baseTerm.normalized, term.normalized))
+          rankScore > bestTopScore
+          && (!baseHadResults || (rankScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized))))
         ) {
-          // 已有 contains/形近(>=80) 命中时，只有「原查询去末尾小区/花园后缀」得到的 exact/alias 才能覆盖；
+          // 已有 contains/形近(>=80) 命中时，只有「原查询去末尾小区/花园后缀」得到的 strong 回退才能覆盖；
           // 避免「上海大花园」被剥成「大花园」后抢走「上海大花园小区」的 contains；同时让「榴云新村小区」优先于长工程名。
-          bestTopScore = topScore;
-          bestAttemptNo = attemptNo;
+          bestTopScore = rankScore;
           bestResults = mapped;
         }
-        if (bestTopScore === 100) break;
+        if (bestTopScore >= 100) break;
       }
       attemptNo += 1;
       }

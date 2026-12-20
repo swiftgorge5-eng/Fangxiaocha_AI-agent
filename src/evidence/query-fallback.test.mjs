@@ -104,6 +104,13 @@ test("全拼末尾多写 xiaoqu 等通用后缀：可回退到小区全拼", () 
     { id: "no62", name: "新城62号", city: "上海市", district: "松江区" },
   ]);
   assert.equal(mixed.search("xinchenghuayuanxiaoqu", { city: "上海" })[0]?.entry.id, "garden");
+
+  // 全拼城市/区县前缀回退：shanghai / shanghaishi / pudong / minhang
+  assert.equal(py.search("shanghaishangjingyuan", { city: "上海" })[0]?.entry.id, "shangjing");
+  assert.equal(py.search("shanghaishangjingyuanxiaoqu", { city: "上海" })[0]?.entry.id, "shangjing");
+  assert.equal(py.search("pudongshangjingyuan", { city: "上海" })[0]?.entry.id, "shangjing");
+  assert.deepEqual(py.search("shanghaixiaoqu", { city: "上海" }), []);
+  assert.deepEqual(py.search("pudongxiaoqu", { city: "上海" }), []);
 });
 
 test("原始命中路径不受回退影响：exact / contains / 别名排序保持", () => {
