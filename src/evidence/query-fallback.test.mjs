@@ -49,6 +49,24 @@ test("回退不会把行政区/通用词单独当查询：上海小区、上海�
   assert.equal(topId("上海尚景园小区", { city: "上海" }), "shangjing");
 });
 
+test("已有 contains 命中时：去后缀的 exact 可覆盖，去城市前缀的 exact 不覆盖", () => {
+  const project = createFuzzySearchIndex([
+    { id: "base", name: "榴云新村", city: "上海市", district: "浦东新区" },
+    { id: "project", name: "张江镇联建小区、榴云新村小区屋面及相关设施改造项目", city: "上海市", district: "浦东新区" },
+  ]);
+  // 原始查询 contains 长工程名(80)；去掉「小区」后 exact「榴云新村」(100) 应胜出
+  assert.equal(project.search("榴云新村小区", { city: "上海" })[0]?.entry.id, "base");
+
+  const garden = createFuzzySearchIndex([
+    { id: "full", name: "上海大花园小区", city: "上海市", district: "杨浦区" },
+    { id: "short", name: "大花园", city: "上海市", district: "杨浦区" },
+  ]);
+  // «上海大花园» 本来就是「上海大花园小区」的 contains(80)，不能因为剥掉「上海」后命中「大花园」而被抢走
+  const top = garden.search("上海大花园", { city: "上海" })[0];
+  assert.equal(top?.entry.id, "full");
+  assert.equal(top?.reason, "contains");
+});
+
 test("原始命中路径不受回退影响：exact / contains / 别名排序保持", () => {
   const exact = idx.search("静安新城", { city: "上海" })[0];
   assert.equal(exact?.entry.id, "jingan");
