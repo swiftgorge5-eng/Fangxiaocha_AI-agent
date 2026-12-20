@@ -73,6 +73,22 @@ test("附近住宅超过 200 米就不采用", () => {
   assert.equal(place.communityName, "");
 });
 
+test("AOI 是企业广场/易园时，不把园区当小区：退到附近住宅 POI", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区张江路",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "和源·中环企业广场" }, { name: "大宁德必易园" }],
+      pois: [],
+    },
+    [{ name: "和源福邸", distance: 151, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "nearby");
+  assert.equal(place.communityName, "和源福邸");
+  assert.equal(place.distance, 151);
+});
+
 test("AOI 清晰像住宅但附近只有隔壁小区 POI：仍采用 AOI，不被隔壁带走", () => {
   const place = resolvePlace(
     {

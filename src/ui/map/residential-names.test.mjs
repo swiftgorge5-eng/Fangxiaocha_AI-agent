@@ -26,6 +26,20 @@ test("商场/政府/停车场/商城/公园本体/通用工程名仍然不算住
   }
 });
 
+test("颐养护理院、产业园/易园等非住宅面不能当小区名", () => {
+  for (const n of [
+    "上海百福居颐养护理院", "上海百福居颐养护理院住院部", "某某养老院", "大宁德必易园",
+    "某某科技园", "某某创意产业园", "某某商务园",
+  ]) {
+    assert.equal(looksResidential(n), false, n);
+    assert.equal(isResidentialPoi({ name: n, distance: 10, type: "商务住宅;住宅区;住宅小区" }), false, n);
+  }
+  // 普通居住小区仍保留
+  for (const n of ["东门苑", "繁新苑", "马赛花园", "金舍苑"]) {
+    assert.equal(looksResidential(n), true, n);
+  }
+});
+
 test("只有通用后缀的空名（小区/花园/公寓/苑…）不能当小区名", () => {
   for (const n of ["小区", "花园", "花苑", "家园", "新村", "公寓", "苑", "园", "院", "城", "村"]) {
     assert.equal(looksResidential(n), false, n);
