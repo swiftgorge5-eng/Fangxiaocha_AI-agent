@@ -533,15 +533,26 @@ export interface FuzzySearchIndex<T extends CommunityEntry> {
   search(query: string, options?: FuzzySearchOptions): FuzzySearchMatch<T>[];
 }
 
+const BASE_GENERIC_SUFFIX_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府)$/u;
+
 function charSimilarityScore(queryNorm: string, targetNorm: string): number {
   if (!queryNorm || !targetNorm) return 0;
   if (queryNorm === targetNorm) return 1;
   const maxLen = Math.max(queryNorm.length, targetNorm.length);
   const dist = levenshteinDistance(queryNorm, targetNorm);
   const levSim = Math.max(0, 1 - dist / maxLen);
-  const prefixBonus = targetNorm.startsWith(queryNorm) ? 0.15 : 0;
+  const startsWith = targetNorm.startsWith(queryNorm);
+  const prefixBonus = startsWith ? 0.15 : 0;
   const containsBonus = targetNorm.includes(queryNorm) ? 0.08 : 0;
-  return Math.min(1, levSim + prefixBonus + containsBonus);
+  let sim = Math.min(1, levSim + prefixBonus + containsBonus);
+  // 1) 前缀匹配优先于中段/尾部包含：长名前缀匹配不应被长度惩罚压到短名中段包含之后。
+  if (startsWith && queryNorm.length >= 2) sim = Math.max(sim, 0.9);
+  // 2) 查询 + 单个通用住宅后缀 = 候选标准名（如「逸兴」→「逸兴家园」）：用户省略后缀时与标准名同等可信。
+  if (startsWith && targetNorm.length > queryNorm.length) {
+    const rest = targetNorm.slice(queryNorm.length);
+    if (BASE_GENERIC_SUFFIX_ONLY_RE.test(rest)) sim = Math.max(sim, 0.95);
+  }
+  return sim;
 }
 
 /** 查询末尾多写/少写的通用后缀（只收多字后缀；单字「苑/园/院」不剥，避免误伤真实名称）。 */
@@ -856,6 +867,8 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       }
 
       const results: RankedCandidate[] = [];
+      // 地址型查询的判定与具体候选无关，提到循环外，避免每个候选重复跑正则。
+      const addressQuery = term.hasCjk && q.length >= 4 && ADDRESS_LIKE_QUERY_RE.test(q);
 
       for (const item of indexed) {
         if (filterCity && item.normCity !== filterCity) {
@@ -872,8 +885,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         let hasExactPinyin = false;
         // 街道/门牌类查询长度>=4 且与某小区地址完全一致时，同分优先于「地址包含」与「名称包含」。
         // 短道路名（如「新华路」）不启用，避免把「新华路一号」换成只写路名的地址。
-        const addressExact = term.hasCjk && q.length >= 4 && ADDRESS_LIKE_QUERY_RE.test(q)
-          && Boolean(item.addressNorm) && item.addressNorm === q;
+        const addressExact = addressQuery && Boolean(item.addressNorm) && item.addressNorm === q;
 
         const consider = (
           score: number,
@@ -937,7 +949,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                 break;
               }
             }
-            if (!aliasHit && qLen >= 2 && item.addressNorm && item.addressNorm.includes(q)) {
+            if (!aliasHit && qLen >= 3 && item.addressNorm && item.addressNorm.includes(q)) {
               consider(80, "contains", item.entry.address ?? item.name.raw);
             }
           }
@@ -962,14 +974,15 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                 if (bestScore >= 75) break;
               }
             }
-          } else if (qLen === 2 && bestScore < 60) {
-            // 精准补齐三字小区名漏中间一字（如「尚园」->「尚景园」），不影响四字及以上（如「紫花」不误命中「紫竹花苑」）
+          } else if (qLen === 2 && bestScore < 75) {
+            // 精准补齐三字小区名漏中间一字（如「尚园」->「尚景园」），不影响四字及以上（如「紫花」不误命中「紫竹花苑」）。
+            // PRD 中编辑距离1=75；此前给 60 会被同音(70)/包含(80)压过，现按 75 对齐，reason 仍是 edit_distance_1。
             if (
               item.name.norm.length === 3 &&
               item.name.norm[0] === q[0] &&
               item.name.norm[2] === q[1]
             ) {
-              consider(60, "edit_distance_1", item.name.raw);
+              consider(75, "edit_distance_1", item.name.raw);
             } else {
               for (const alias of item.aliases) {
                 if (
@@ -977,7 +990,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                   alias.norm[0] === q[0] &&
                   alias.norm[2] === q[1]
                 ) {
-                  consider(60, "edit_distance_1", alias.raw);
+                  consider(75, "edit_distance_1", alias.raw);
                   break;
                 }
               }
@@ -990,6 +1003,20 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         // 「华会公寓」→「华汇公寓」与「华飞公寓」同为编辑距离 1，但前者 huahui 完全同音，应排前。
         const pinyinGate = term.hasCjk ? 80 : 70;
         if (bestScore < pinyinGate) {
+          if (term.hasCjk && bestScore >= 70 && qPinyin) {
+            // 已有编辑距离1(75)等候选时，全拼70分不会改变分数，只做轻量「完整同音」识别供同分 tie-break，
+            // 不再跑完整拼音召回（显著降低热路径开销）。
+            const full = qPinyin.full;
+            // 完整同音必然等长（少数字母/多音字除外，但本路径只做同分 tie-break），先比长度可跳过绝大多数候选。
+            const sameLength = item.name.norm.length === qLen
+              || item.aliases.some((alias) => alias.norm.length === qLen);
+            if (sameLength && (
+              (item.name.norm.length === qLen && item.name.variants.some((v) => v.full === full))
+              || item.aliases.some((alias) => alias.norm.length === qLen && alias.variants.some((v) => v.full === full))
+            )) {
+              hasExactPinyin = true;
+            }
+          } else {
           const checkPinyin = (target: IndexedText): void => {
             if (term.isLatinOnly && qLen >= 2) {
               for (const v of target.variants) {
@@ -1034,6 +1061,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
               checkPinyin(alias);
               if (bestScore >= 70 && bestLatinTarget.length === qLen) break;
             }
+          }
           }
         }
 

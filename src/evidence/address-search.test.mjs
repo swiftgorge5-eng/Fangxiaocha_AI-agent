@@ -46,6 +46,16 @@ test("地址型查询仍受城市/区县硬过滤，且不影响普通名称查�
   assert.equal(exact?.reason, "contains");
 });
 
+test("2 字查询不启用地址包含兜底，避免地址碎片压过名称命中", () => {
+  const idx = createFuzzySearchIndex([
+    { id: "jincheng", name: "金城公寓", city: "上海市", district: "浦东新区" },
+    { id: "yucui", name: "御翠豪庭", city: "上海市", district: "浦东新区", address: "金城路123弄" },
+  ]);
+  const hit = idx.search("金城", { city: "上海" })[0];
+  assert.equal(hit?.entry.id, "jincheng");
+  assert.equal(hit?.reason, "contains");
+});
+
 test("小区名+门牌号（号/弄）回退到小区本名，纯路名不拆", () => {
   const idx = createFuzzySearchIndex([
     { id: "zy", name: "中远两湾城", city: "上海市", district: "普陀区" },
