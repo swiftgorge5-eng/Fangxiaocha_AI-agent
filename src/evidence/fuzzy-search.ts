@@ -556,6 +556,14 @@ const QUERY_LATIN_GENERIC_ONLY_RE = /^(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|go
 const QUERY_NOISE_SUFFIX_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)?(?:[0-9]+|[一二三四五六七八九十百]+)?(?:号楼|楼|栋|幢|单元|室|层|户|座).*$/u;
 /** 全拼查询末尾多写的通用后缀：shangjingyuanxiaoqu → shangjingyuan。 */
 const QUERY_LATIN_SUFFIX_RE = /(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|gongyu|mingyuan)$/u;
+/** 地址型查询（路/街/弄/号/方位描述等）：用于启用「完整地址精确命中」同分优先。 */
+const ADDRESS_LIKE_QUERY_RE = /(?:路|街|道|弄|巷|号|靠近|旁边|对面|附近)/u;
+/**
+ * 只有门牌号/弄、没有「号楼/楼/室」等强楼栋标记的尾巴：中远两湾城241号、宝林六村12号、张园12弄。
+ * 只在去掉尾巴后能精确命中小区别名/名称时启用，避免把真实道路门牌拆成路名。
+ */
+const QUERY_WEAK_ADDRESS_TAIL_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)$/u;
+const ROAD_ONLY_CORE_RE = /(?:路|街|道)$/u;
 
 interface QueryPrefixSets {
   city: readonly string[];
@@ -720,6 +728,38 @@ function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): No
     .filter((candidate) => candidate.normalized && candidate.normalized !== start);
 }
 
+/**
+ * 处理「小区名 + 12号/12弄」这类只有门牌号的查询：
+ * 先去掉尾部号/弄，再对核心递归做常规回退（支持 上海市长宁区中远两湾城241号、张园小区12号）。
+ * 只在核心本身是真实小区名/别名且精确命中时由调用方采用，避免把「控江路1455弄」等真实地址乱拆。
+ */
+function weakAddressTailTerms(
+  term: NormalizedTerm,
+  prefixes: QueryPrefixSets,
+  knownFallbackTerms: readonly NormalizedTerm[],
+): NormalizedTerm[] {
+  const sources = [term, ...knownFallbackTerms];
+  if (!sources.some((source) => QUERY_WEAK_ADDRESS_TAIL_RE.test(source.normalized))) return [];
+  const out = new Map<string, NormalizedTerm>();
+  const add = (candidate: NormalizedTerm): void => {
+    const value = candidate.normalized;
+    if (!value || value === term.normalized) return;
+    if (value.length < 2 || prefixes.all.has(value)) return;
+    if (QUERY_GENERIC_ONLY_RE.test(value) || QUERY_LATIN_GENERIC_ONLY_RE.test(value)) return;
+    if (ROAD_ONLY_CORE_RE.test(value)) return;
+    if (!out.has(value)) out.set(value, candidate);
+  };
+  for (const source of sources) {
+    const stripped = source.normalized.replace(QUERY_WEAK_ADDRESS_TAIL_RE, "");
+    if (stripped === source.normalized || stripped.length < 2) continue;
+    if (ROAD_ONLY_CORE_RE.test(stripped)) continue;
+    const strippedTerm = normalizeSearchTerm(stripped);
+    add(strippedTerm);
+    for (const fallback of queryFallbackTerms(strippedTerm, prefixes)) add(fallback);
+  }
+  return [...out.values()];
+}
+
 export function createFuzzySearchIndex<T extends CommunityEntry>(
   entries: readonly T[],
 ): FuzzySearchIndex<T> {
@@ -766,7 +806,13 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
     search(query: string, options: FuzzySearchOptions = {}): FuzzySearchMatch<T>[] {
       const baseTerm = normalizeSearchTerm(query);
       if (!baseTerm.normalized) return [];
-      const attempts = [baseTerm, ...queryFallbackTerms(baseTerm, queryPrefixes)];
+      const normalFallbackTerms = queryFallbackTerms(baseTerm, queryPrefixes);
+      const knownTerms = [baseTerm, ...normalFallbackTerms];
+      const knownTermSet = new Set(knownTerms.map((term) => term.normalized));
+      const weakTailTerms = weakAddressTailTerms(baseTerm, queryPrefixes, normalFallbackTerms)
+        .filter((term) => !knownTermSet.has(term.normalized));
+      const weakTailSet = new Set(weakTailTerms.map((term) => term.normalized));
+      const attempts = [...knownTerms, ...weakTailTerms];
 
       // 原始查询有 exact/alias（>=90）时立即采用；包含/形近/弱匹配才尝试回退。
       // 回退结果必须更强（exact/alias 覆盖弱匹配；exact 可覆盖 contains，如「榴云新村小区」）。
@@ -776,6 +822,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       let bestTopScore = -1;
       let bestResults: FuzzySearchMatch<T>[] | null = null;
       for (const term of attempts) {
+      const isWeakTail = weakTailSet.has(term.normalized);
       const q = term.normalized;
       const qCanonical = term.canonical;
       const qLen = q.length;
@@ -802,6 +849,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         charSimilarity: number;
         lenDiff: number;
         sortRank: number;
+        /** 同分时候选是否精确命中查询全拼（如「华会公寓」→「华汇公寓」huahui），用于压过普通编辑距离。 */
+        pinyinExact: boolean;
+        /** 地址型查询是否与候选地址完全相等（整条地址比「地址包含」更强）。 */
+        addressExact: boolean;
       }
 
       const results: RankedCandidate[] = [];
@@ -818,6 +869,11 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         let bestReason: FuzzyMatchReason | null = null;
         let bestText = item.name.raw;
         let bestLatinTarget = "";
+        let hasExactPinyin = false;
+        // 街道/门牌类查询长度>=4 且与某小区地址完全一致时，同分优先于「地址包含」与「名称包含」。
+        // 短道路名（如「新华路」）不启用，避免把「新华路一号」换成只写路名的地址。
+        const addressExact = term.hasCjk && q.length >= 4 && ADDRESS_LIKE_QUERY_RE.test(q)
+          && Boolean(item.addressNorm) && item.addressNorm === q;
 
         const consider = (
           score: number,
@@ -930,11 +986,15 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         }
 
         // 6. 拼音匹配（全拼/同音字 70，首字母 50；支持多音字、音节边界校验与同音前缀/去后缀召回）
-        if (bestScore < 70) {
+        // 中文查询即使已有编辑距离(75)命中，也继续识别「全拼精确命中」用于同分 tie-break：
+        // 「华会公寓」→「华汇公寓」与「华飞公寓」同为编辑距离 1，但前者 huahui 完全同音，应排前。
+        const pinyinGate = term.hasCjk ? 80 : 70;
+        if (bestScore < pinyinGate) {
           const checkPinyin = (target: IndexedText): void => {
             if (term.isLatinOnly && qLen >= 2) {
               for (const v of target.variants) {
                 if (v.full === q) {
+                  hasExactPinyin = true;
                   consider(70, "pinyin_full", target.raw, v.full);
                   return;
                 }
@@ -954,8 +1014,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
               }
             } else if (term.hasCjk && qPinyin && qLen >= 2 && qSyllableToken) {
               for (const v of target.variants) {
+                const fullEqual = Boolean(v.full && v.full === qPinyin.full);
+                if (fullEqual) hasExactPinyin = true;
                 if (
-                  (v.full && v.full === qPinyin.full) ||
+                  fullEqual ||
                   v.strippedSyllableJoined === qSyllableToken ||
                   (qLen >= 3 && v.syllableJoined.includes(qSyllableToken))
                 ) {
@@ -967,7 +1029,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           };
 
           checkPinyin(item.name);
-          if (bestScore < 70) {
+          if (bestScore < pinyinGate) {
             for (const alias of item.aliases) {
               checkPinyin(alias);
               if (bestScore >= 70 && bestLatinTarget.length === qLen) break;
@@ -1000,6 +1062,8 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
             charSimilarity: sim,
             lenDiff,
             sortRank: item.sortRank,
+            pinyinExact: hasExactPinyin,
+            addressExact,
           });
         }
       }
@@ -1007,6 +1071,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       // PRD §5.2 排序规则（0 次运行时 normalize 与 0 次 Collator 调用）：
       results.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
+        // 同分时，精确同音（查询全拼 == 候选全拼）优先于普通编辑距离/形近候选。
+        if (a.pinyinExact !== b.pinyinExact) return Number(b.pinyinExact) - Number(a.pinyinExact);
+        // 地址型查询同分时，完整地址精确命中优先于地址/名称部分包含。
+        if (a.addressExact !== b.addressExact) return Number(b.addressExact) - Number(a.addressExact);
         if (Math.abs(b.charSimilarity - a.charSimilarity) > 1e-6) {
           return b.charSimilarity - a.charSimilarity;
         }
@@ -1039,6 +1107,14 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           // 原始查询只有 contains/形近/弱匹配时先保留它；后续回退结果必须更强才会覆盖。
           bestTopScore = rankScore;
           bestResults = mapped;
+        } else if (isWeakTail) {
+          // 「小区名+12号/12弄」只有去掉尾巴后精确命中真实小区/别名时才采用；不采用其模糊命中。
+          // 原查询已有编辑距离1(75)/包含(80)的强候选时保留原候选，避免把「通河二村-6号」的号段记录
+          // 降级成泛化的「通河二村」，也保证既有 dropMid 等指标不回退。
+          if (rankScore >= 90 && rankScore > bestTopScore && baseTopScore < 75) {
+            bestTopScore = rankScore;
+            bestResults = mapped;
+          }
         } else if (
           rankScore > bestTopScore
           && (!baseHadResults || (rankScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized))))
@@ -1207,13 +1283,50 @@ export function highlightMatchedText(text: string, query: string): string {
   // 3) 拉丁查询：全拼 / 首字母（支持多音字、按音节边界对齐）。
   //    两条都可能命中时取覆盖字符更多的一条：例如 "sh" 对「上海花园」，
   //    全拼前缀只能亮「上」，首字母完整命中应亮「上海」。
+  //    查询回退新增的全拼后缀（xiaoqu）与城市/区县前缀（shanghai/pudong…）也要能高亮：
+  //    先试原查询/去后缀，再从后部找与目标全拼对齐的片段（shanghaishangjingyuan → shangjingyuan）。
   if (!done && term.isLatinOnly) {
-    const fullRun = matchPinyinRun(readings, q, "full");
-    const initRun = matchPinyinRun(readings, q, "init");
-    const chosen = fullRun && initRun
-      ? (initRun[1] - initRun[0] > fullRun[1] - fullRun[0] ? initRun : fullRun)
-      : fullRun ?? initRun;
-    done = flagRun(chosen);
+    const tryRun = (text: string): [number, number] | null => {
+      if (!text) return null;
+      const fullRun = matchPinyinRun(readings, text, "full");
+      const initRun = matchPinyinRun(readings, text, "init");
+      return fullRun && initRun
+        ? (initRun[1] - initRun[0] > fullRun[1] - fullRun[0] ? initRun : fullRun)
+        : fullRun ?? initRun;
+    };
+    let best: [number, number] | null = null;
+    const considerRun = (run: [number, number] | null): void => {
+      if (run && (!best || run[1] - run[0] > best[1] - best[0])) best = run;
+    };
+
+    const bases: string[] = [q];
+    let stripped = q;
+    for (let round = 0; round < 2; round += 1) {
+      const next = stripped.replace(QUERY_LATIN_SUFFIX_RE, "");
+      if (next === stripped) break;
+      stripped = next;
+      bases.push(stripped);
+    }
+
+    for (const base of bases) considerRun(tryRun(base));
+    // 城市/区县全拼前缀（shanghai / pudong / minhang…）在查询开头时，目标全拼位于后部；
+    // 尝试各个后缀片段，取覆盖目标字符最多的一条。必须覆盖 >=2 个字，
+    // 避免 shanghaishangjingyuan 对「上海大花园」只凭末尾 yuan 亮一个「园」。
+    if (!best) {
+      let suffixBest: [number, number] | null = null;
+      for (const base of bases) {
+        for (let start = 1; start < base.length; start += 1) {
+          const slice = base.slice(start);
+          if (slice.length < 2) break;
+          const run = tryRun(slice);
+          if (run && run[1] - run[0] + 1 >= 2 && (!suffixBest || run[1] - run[0] > suffixBest[1] - suffixBest[0])) {
+            suffixBest = run;
+          }
+        }
+      }
+      best = suffixBest;
+    }
+    done = flagRun(best);
   }
 
   // 4) 中文查询的同音/近音：用查询自己的全拼去对齐，得到连续区间

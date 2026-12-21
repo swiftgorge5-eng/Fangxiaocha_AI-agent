@@ -51,6 +51,25 @@ test("高亮：查询带城市前缀/小区后缀/楼栋房间噪音时，仍能
   assert.deepEqual(marked(highlightMatchedText("榴云新村", "榴云新村小区")), ["榴云新村"]);
 });
 
+test("高亮：全拼城市/区县前缀与 xiaoqu 后缀回退仍标出小区名，且不凭末尾 yuan 误亮", () => {
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "shangjingyuanxiaoqu")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "shanghaishangjingyuan")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "pudongshangjingyuan")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("尚景园", "shanghaishangjingyuanxiaoqu")), ["尚景园"]);
+  assert.deepEqual(marked(highlightMatchedText("市京一村", "shanghaishijingyicun")), ["市京一村"]);
+  assert.deepEqual(marked(highlightMatchedText("华佳苑", "pudongxinquhuajiayuan")), ["华佳苑"]);
+  // 同一查询对「上海大花园」只共享末尾 yuan，不能只亮一个「园」
+  assert.deepEqual(marked(highlightMatchedText("上海大花园", "shanghaishangjingyuan")), []);
+  assert.deepEqual(marked(highlightMatchedText("上海大花园", "pudongshangjingyuan")), []);
+});
+
+test("高亮：小区名+门牌号（号/弄）回退时仍标出小区名", () => {
+  assert.deepEqual(marked(highlightMatchedText("中远两湾城", "中远两湾城241号")), ["中远两湾城"]);
+  assert.deepEqual(marked(highlightMatchedText("宝林六村", "宝林六村12号")), ["宝林六村"]);
+  assert.deepEqual(marked(highlightMatchedText("控江路1455弄", "控江路1455弄2号")), ["控江路1455弄"]);
+  assert.deepEqual(marked(highlightMatchedText("张园", "张园12号")), ["张园"]);
+});
+
 test("高亮：输出始终转义 HTML，且无关字符不散落高亮", () => {
   assert.equal(highlightMatchedText("<b>花苑</b>", "x"), "&lt;b&gt;花苑&lt;/b&gt;");
   assert.deepEqual(marked(highlightMatchedText("浦东紫竹花苑一院", "紫竹花院")), ["紫竹花苑"]);
