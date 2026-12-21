@@ -20,6 +20,14 @@ test("两个方位字的地块与楼栋形态（西南块/多层/大楼）也能
   assert.equal(looksResidential("农机大楼"), false);
 });
 
+test("高德数字编码住宅类型：120300/120301/120302 放行，120303 宿舍与混合非住宅分类不放行", () => {
+  for (const type of ["120300", "120301", "120302"]) {
+    assert.equal(isResidentialPoi({ name: "中远两湾城", distance: 10, type }), true, type);
+  }
+  assert.equal(isResidentialPoi({ name: "中远两湾城", distance: 10, type: "120303" }), false);
+  assert.equal(isResidentialPoi({ name: "中远两湾城", distance: 10, type: "120302|购物服务;购物相关场所" }), false);
+});
+
 test("商场/政府/停车场/商城/公园本体/通用工程名仍然不算住宅", () => {
   for (const n of ["金桥国际商城", "中山公园", "浦东新区人民政府", "某某停车场", "美丽家园", "上海某某广场", "南京东路步行街商业中心"]) {
     assert.equal(looksResidential(n), false, n);

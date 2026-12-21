@@ -30,6 +30,21 @@ test("AOI 为住宅且 regeocode.pois 含同名带坐标住宅 POI：0 次 Place
   assert.equal(place?.precision, "area");
 });
 
+test("数字编码住宅类型 POI（120302）不再被丢弃：可参与命中、距离与 PlaceSearch 判断", () => {
+  const regeo = {
+    formattedAddress: "上海市普陀区中潭路99弄",
+    addressComponent: { city: "上海市", district: "普陀区" },
+    aois: [{ name: "中远两湾城" }],
+    pois: [
+      { name: "中远两湾城", distance: 45, type: "120302", location: { lng: 121.4738, lat: 31.2304 } },
+    ],
+  };
+  const hits = hitsFromRegeocode(regeo, CENTER);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].name, "中远两湾城");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+});
+
 test("AOI 为商场且 regeocode.pois 全是商铺时：必须触发 PlaceSearch 回退，绝不误认商场", () => {
   const regeo = {
     formattedAddress: "上海市普陀区中山北路3300号",

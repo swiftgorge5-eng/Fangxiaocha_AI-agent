@@ -127,7 +127,8 @@ const STREET_ADDRESS = /(路|街|道|弄|巷)\s*\d/u;
 /** “XX路1455弄小区”这类以小区结尾的是真实小区名，不是裸门牌。 */
 const ENDS_WITH_COMMUNITY = /(小区|新村|花园|家园|公寓)$/u;
 /** 只有「住宅区 / 住宅小区」才算住宅；「商务住宅相关」是写字楼那类。 */
-const RESIDENTIAL_TYPE = /住宅小区|住宅区/u;
+// 文字分类与数字 typecode 都支持：120300 住宅区 / 120301 别墅 / 120302 住宅小区；120303 宿舍不算。
+const RESIDENTIAL_TYPE = /住宅小区|住宅区|住宅楼|别墅|^(?:120300|120301|120302)$/u;
 
 /** 高德多分类 POI 用 `|` 分隔；只有全部分类都是住宅区/住宅小区才按住宅类型放行。 */
 function isResidentialType(type: string): boolean {
