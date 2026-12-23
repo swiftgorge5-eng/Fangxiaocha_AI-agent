@@ -1,0 +1,24 @@
+name: Android package
+on:
+  push:
+    branches: [release/android-v1.1.0]
+    paths: ['.github/workflows/android.yml', 'android/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: node --test "server/**/*.test.mjs"
+      - run: node --test "src/**/*.test.mjs"
+      - run: node tools/coords/check.mjs --strict && npm run perf:gate
+      - run: npm run build
+      - run: ls "$ANDROID_HOME"/{platforms,build-tools} && java -version
