@@ -1,0 +1,140 @@
+name: Android 1.1.2 acceptance
+on:
+  push:
+    branches: [ci/android-acceptance-112]
+    paths: ['.github/workflows/android-112.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify signed candidate and previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/git/blobs/1374de6c35f2cf36a17632fc1865c2a8ab06933c --jq .content | base64 -d > Fangxiaocha-1.1.2.apk
+          echo "76a00afc9a3cedb22726e86f08d6de593dda4f9dba14826440788cc97e0eb85d  Fangxiaocha-1.1.2.apk" > candidate.sha256
+          sha256sum -c candidate.sha256
+          gh release download v1.1.0 -p Fangxiaocha-1.1.0.apk
+          echo "67a2320906cc3051fbe8a95c4c38d4950060fc676738db23a297296bb7714d58  Fangxiaocha-1.1.0.apk" | sha256sum -c -
+          for f in *.apk; do "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$f" | grep 'certificate SHA-256' > "$f.cert"; done
+          cmp Fangxiaocha-1.1.0.apk.cert Fangxiaocha-1.1.2.apk.cert
+      - name: Download Android 15 emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c *.sha256
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          timeout 230 sdkmanager "$image" 'emulator' > /tmp/install.log
+      - name: Boot emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n verify -k "$image" -d pixel_6
+          ini=$(find "$HOME" -name verify.ini -print -quit)
+          test -f "$ini"
+          export ANDROID_AVD_HOME="$(dirname "$ini")"
+          cat "$ini"
+          emulator -list-avds
+          emulator -avd verify -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -memory 3072 > /tmp/emu.log 2>&1 &
+          trap 'tail -20 /tmp/emu.log' EXIT
+          pid=$!
+          sleep 4
+          kill -0 "$pid"
+          timeout 90 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          trap - EXIT
+      - name: Install and start APK
+        run: |
+          set -euo pipefail
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell dumpsys webviewupdate | sed -n "1,10p"
+          adb install Fangxiaocha-1.1.0.apk
+          adb shell am start -W -n com.swiftgorge.fangxiaocha/.MainActivity
+      - name: Check home and pinyin search
+        run: |
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime:E | tail -20' EXIT
+          sleep 10
+          cat > /tmp/test.py <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as ET
+          def adb(*args):
+              return sp.check_output(["adb","shell",*map(str,args)])
+          def find(label,tap=True):
+              items=[]
+              for attempt in range(4):
+                  time.sleep(2)
+                  adb("uiautomator","dump","/sdcard/fxc.xml")
+                  try: root=ET.fromstring(adb("cat","/sdcard/fxc.xml"))
+                  except (ET.ParseError,sp.CalledProcessError): continue
+                  items=[]
+                  for n in root.iter("node"):
+                      s=n.get("text","")+" "+n.get("content-desc","")
+                      if s.strip(): items.append(s[:60])
+                      if label in s and (label!="确认发送" or "给 AI" not in s) and (label!="小查" or s.strip()=="小查"):
+                          x,y,u,v=map(int,re.findall(r"[0-9]+",n.get("bounds")))
+                          if tap: adb("input","tap",(x+u)//2,(y+v)//2)
+                          print("OK",label,s[:80])
+                          return
+              print(items[:55])
+              raise SystemExit("Missing: "+label)
+          find("看房记录")
+          find("收藏松庭里")
+          find("取消收藏",False)
+          sp.check_call(["adb","install","-r","Fangxiaocha-1.1.2.apk"])
+          adb("am","start","-W","-n","com.swiftgorge.fangxiaocha/.MainActivity")
+          time.sleep(7)
+          find("看房记录")
+          find("取消收藏",False)
+          print("UPGRADE OK")
+          find("查小区")
+          find("小区查询", False)
+          w,h=map(int,re.search(r"(\d+)x(\d+)",adb("wm","size").decode()).groups())
+          adb("input","tap",int(w*.32),int(h*.165))
+          time.sleep(1)
+          adb("input","text","zhongyuanliangwancheng")
+          time.sleep(1)
+          adb("input","keyevent","66")
+          time.sleep(2)
+          find("中远两湾城",False)
+          assert "从已收录的小区开始" not in adb("cat","/sdcard/fxc.xml").decode()
+          find("定位找小区")
+          time.sleep(3)
+          assert "MapActivity" in adb("dumpsys","activity","activities").decode()
+          print("MAP ACTIVITY OK")
+          adb("am","force-stop","com.swiftgorge.fangxiaocha")
+          adb("am","start","-W","-n","com.swiftgorge.fangxiaocha/.MainActivity")
+          time.sleep(5)
+          find("小查")
+          find("如何检查渗水")
+          find("确认发送给 AI",False)
+          adb("input","keyevent",4)
+          time.sleep(2)
+          find("如何检查渗水")
+          find("确认发送给 AI",False)
+          find("确认发送", True)
+          time.sleep(14)
+          find("小查 · AI 回答",False)
+          print("LIVE AI OK")
+          PY
+          python3 /tmp/test.py
+      - name: Capture emulator screen
+        if: always()
+        run: timeout 12 "$ANDROID_HOME/platform-tools/adb" exec-out screencap -p > screen.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen
+          path: screen.png
+          retention-days: 1
