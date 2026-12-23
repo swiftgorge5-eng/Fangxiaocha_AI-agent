@@ -9,7 +9,7 @@ permissions:
 jobs:
   mobile:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - name: Wait for the signed build
         env:
@@ -25,24 +25,36 @@ jobs:
           name: android-package
           run-id: 51254492549
           github-token: ${{ github.token }}
-      - name: Install and exercise offline search
+      - name: Download Android 15 emulator
         run: |
           set -euo pipefail
           sha256sum -c *.sha256
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sudo chmod 666 /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager "$image" 'emulator' > /tmp/install.log
+          timeout 230 sdkmanager "$image" 'emulator' > /tmp/install.log
+      - name: Boot emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
           echo no | avdmanager create avd -n verify -k "$image" -d pixel_6
-          emulator -avd verify -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 > /tmp/emu.log 2>&1 &
-          trap 'tail -20 /tmp/emu.log; adb logcat -d -s AndroidRuntime:E chromium:I | tail -35' EXIT
+          emulator -avd verify -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -memory 3072 > /tmp/emu.log 2>&1 &
+          trap 'tail -20 /tmp/emu.log; timeout 8 adb logcat -d -s AndroidRuntime:E chromium:I | tail -35' EXIT
           timeout 180 adb wait-for-device
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          trap - EXIT
+      - name: Install and start APK
+        run: |
+          set -euo pipefail
           adb shell input keyevent 82
           adb shell settings put secure show_ime_with_hard_keyboard 0
           adb shell dumpsys webviewupdate | head -10
           adb install Fangxiaocha-1.1.0.apk
           adb shell am start -W -n com.swiftgorge.fangxiaocha/.MainActivity
+      - name: Check home and pinyin search
+        run: |
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime:E chromium:I | tail -40' EXIT
           sleep 7
           cat > /tmp/test.py <<'PY'
           import subprocess as sp, re, time, xml.etree.ElementTree as ET
