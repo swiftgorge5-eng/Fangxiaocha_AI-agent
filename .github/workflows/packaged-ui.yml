@@ -1,0 +1,58 @@
+name: Check bundled Android assets
+on:
+  push:
+    branches: [release/android-v1.1.0]
+    paths: ['.github/workflows/packaged-ui.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-package
+          run-id: 51254492549
+          github-token: ${{ github.token }}
+      - name: Run on installed Chrome
+        run: |
+          sha256sum -c *.sha256
+          unzip -q *.apk 'assets/www/*'
+          pip install --quiet playwright
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import mimetypes
+          from urllib.parse import urlsplit
+          with sync_playwright() as p:
+           b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+           page=b.new_page(viewport={'width':395,'height':835},is_mobile=True,has_touch=True)
+           page.set_default_timeout(4500)
+           page.on('pageerror',lambda e:print('ERROR',e))
+           page.on('console',lambda m:print(m.type,m.text[:220]) if m.type=='error' else None)
+           def handler(r):
+            f=Path('assets/www')/urlsplit(r.request.url).path[1:]
+            if not f.is_file(): return r.abort()
+            r.fulfill(path=f,content_type=mimetypes.guess_type(f.name)[0],headers={'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"})
+           page.route('**/*',handler)
+           page.goto('https://appassets.androidplatform.net/index.html')
+           page.locator('#nav [data-tab="search"]').wait_for()
+           print(page.locator('body').inner_text()[:300])
+           page.locator('#nav [data-tab="search"]').click()
+           page.locator('#query').fill('zhongyuanliangwancheng')
+           page.wait_for_timeout(800)
+           assert '中远两湾城' in page.locator('body').inner_text()
+           print('Offline pinyin query OK')
+           page.evaluate('fxcBack()')
+           page.locator('[data-action="open-sample-room"]').click()
+           print(page.locator('body').inner_text()[:170])
+           page.evaluate('fxcBack()')
+           page.locator('[data-action="about"]').click()
+           print(page.locator('#help').inner_text()[:360])
+           page.locator('#help button.btn.secondary').wait_for()
+           result=page.evaluate("""async()=>{window.prompt=(m,d)=>{const id=Number(m.split(':')[2]);setTimeout(()=>window.fxcReply(id,200,JSON.stringify({choices:[{message:{content:JSON.stringify({observations:[],photoRooms:[]})}}]})),20);return 'ok'};let r=await fetch('/api/photo-observations',{method:'POST',body:JSON.stringify({photos:[{id:'p1',mimeType:'image/jpeg',data:'AAAA'}]})});return [r.status,(await r.json()).observations.length]}""")
+           print("photo API mock response",result)
+           assert result==[200,4]
+           b.close()
+          PY
