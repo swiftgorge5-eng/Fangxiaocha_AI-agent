@@ -65,6 +65,7 @@ export interface NormalizedTerm {
 }
 
 import { CORPUS_SYLLABLE_CHARS, POLYPHONE_SYLLABLES } from "./pinyin-table.ts";
+import { PLACE_POLYPHONE_CHARS } from "./pinyin-polyphones.ts";
 
 const SIMILAR_CHAR_GROUPS: readonly string[] = [
   "苑园院原",
@@ -160,20 +161,20 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["biao", "标"], ["bie", "憋"], ["bin", "宾"], ["bing", "冰"], ["bo", "拨"],
   ["bu", "逋"],
   ["ca", "擦"], ["cai", "猜"], ["can", "餐"], ["cang", "仓"], ["cao", "操"],
-  ["ce", "册"], ["cen", "参"], ["ceng", "曾"], ["cha", "叉"], ["chai", "拆"],
+  ["ce", "册"], ["cen", "岑"], ["ceng", "曾"], ["cha", "叉"], ["chai", "拆"],
   ["chan", "搀"], ["chang", "昌"], ["chao", "抄"], ["che", "车"], ["chen", "尘"],
   ["cheng", "撑"], ["chi", "吃"], ["chong", "充"], ["chou", "抽"], ["chu", "初"],
   ["chuai", "揣"], ["chuan", "川"], ["chuang", "窗"], ["chui", "吹"], ["chun", "春"],
   ["chuo", "戳"], ["ci", "疵"], ["cong", "聪"], ["cou", "凑"], ["cu", "粗"],
   ["cuan", "汆"], ["cui", "崔"], ["cun", "村"], ["cuo", "搓"],
   ["da", "搭"], ["dai", "呆"], ["dan", "丹"], ["dang", "当"], ["dao", "刀"],
-  ["de", "得"], ["dei", "得"], ["deng", "登"], ["di", "低"], ["dian", "颠"],
+  ["de", "得"], ["deng", "登"], ["di", "低"], ["dian", "颠"],
   ["diao", "刁"], ["die", "爹"], ["ding", "丁"], ["diu", "丢"], ["dong", "东"],
   ["dou", "都"], ["du", "督"], ["duan", "端"], ["dui", "堆"], ["dun", "敦"],
   ["duo", "多"],
   ["e", "鹅"], ["en", "恩"], ["er", "儿"],
   ["fa", "发"], ["fan", "帆"], ["fang", "方"], ["fei", "飞"], ["fen", "分"],
-  ["feng", "风"], ["fo", "佛"], ["fou", "否"], ["fu", "夫"],
+  ["feng", "风"], ["fo", "佛"], ["fou", "否"], ["fu", "敷"],
   ["ga", "嘎"], ["gai", "该"], ["gan", "干"], ["gang", "刚"], ["gao", "高"],
   ["ge", "哥"], ["gei", "给"], ["gen", "根"], ["geng", "更"], ["gong", "工"],
   ["gou", "勾"], ["gu", "姑"], ["gua", "瓜"], ["guai", "乖"], ["guan", "关"],
@@ -191,13 +192,13 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["kui", "亏"], ["kun", "昆"], ["kuo", "扩"],
   ["la", "拉"], ["lai", "来"], ["lan", "兰"], ["lang", "郎"], ["lao", "捞"],
   ["le", "乐"], ["lei", "雷"], ["leng", "棱"], ["li", "哩"], ["lia", "俩"],
-  ["lian", "联"], ["liang", "良"], ["liao", "撩"], ["lie", "列"], ["lin", "林"],
-  ["ling", "拎"], ["liu", "溜"], ["long", "龙"], ["lou", "楼"], ["lu", "卢"],
+  ["lian", "联"], ["liang", "良"], ["liao", "撩"], ["lie", "列"], ["lin", "邻"],
+  ["ling", "伶"], ["liu", "溜"], ["long", "龙"], ["lou", "楼"], ["lu", "卢"],
   ["lv", "驴"], ["luan", "峦"], ["lue", "略"], ["lun", "抡"], ["luo", "罗"],
   ["ma", "妈"], ["mai", "埋"], ["man", "蛮"], ["mang", "忙"], ["mao", "猫"],
   ["me", "么"], ["mei", "眉"], ["men", "门"], ["meng", "蒙"], ["mi", "咪"],
   ["mian", "眠"], ["miao", "苗"], ["mie", "咩"], ["min", "民"], ["ming", "名"],
-  ["miu", "谬"], ["mo", "摸"], ["mou", "谋"], ["mu", "模"],
+  ["miu", "谬"], ["mo", "摸"], ["mou", "谋"], ["mu", "母"],
   ["na", "拿"], ["nai", "乃"], ["nan", "男"], ["nang", "囊"], ["nao", "挠"],
   ["ne", "呢"], ["nei", "内"], ["nen", "嫩"], ["neng", "能"], ["ni", "妮"],
   ["nian", "年"], ["niang", "娘"], ["niao", "鸟"], ["nie", "捏"], ["nin", "您"],
@@ -227,7 +228,7 @@ const PINYIN_BOUNDARIES: readonly (readonly [string, string])[] = [
   ["tuan", "团"], ["tui", "推"], ["tun", "吞"], ["tuo", "拖"],
   ["wa", "挖"], ["wai", "歪"], ["wan", "弯"], ["wang", "汪"], ["wei", "威"],
   ["wen", "温"], ["weng", "翁"], ["wo", "窝"], ["wu", "乌"],
-  ["xi", "西"], ["xia", "瞎"], ["xian", "先"], ["xiang", "乡"], ["xiao", "肖"],
+  ["xi", "西"], ["xia", "瞎"], ["xian", "先"], ["xiang", "乡"], ["xiao", "枭"],
   ["xie", "歇"], ["xin", "心"], ["xing", "星"], ["xiong", "兄"], ["xiu", "修"],
   ["xu", "虚"], ["xuan", "宣"], ["xue", "靴"], ["xun", "勋"],
   ["ya", "压"], ["yan", "烟"], ["yang", "央"], ["yao", "腰"], ["ye", "耶"],
@@ -274,6 +275,7 @@ const PINYIN_OVERRIDES: Readonly<Record<string, string>> = {
   大: "da", 心: "xin", 公: "gong", 小: "xiao", 佳: "jia", 名: "ming",
   国: "guo", 际: "ji", 社: "she", 朝: "chao", 陆: "lu", 嘴: "zui",
   泊: "bo", 栖: "qi", 晟: "sheng", 璟: "jing",
+  模: "mo", 穆: "mu", 慕: "mu", 牧: "mu", 暮: "mu", 参: "can", 岑: "cen", 盟: "meng", 薄: "bo",
   玺: "xi", 玥: "yue", 宸: "chen", 珺: "jun", 瀚: "han", 澜: "lan",
 };
 
@@ -470,6 +472,19 @@ function buildVariantFromSyllables(syllables: readonly string[], strippedLen: nu
   };
 }
 
+/**
+ * 真正会出现在小区/地名里的多音字。字典里的其他“备选读音”多是生僻读法（区 ou、路 luo、大 tai…），
+ * 全部展开会让组合数爆炸并挤掉真正有用的读音，所以只展开这份白名单。
+ */
+const PLACE_POLYPHONES = new Set([...PLACE_POLYPHONE_CHARS]);
+const MAX_PINYIN_COMBOS = 16;
+
+function polyphoneOptions(ch: string): readonly string[] {
+  const all = POLYPHONE_SYLLABLES[ch];
+  if (all && PLACE_POLYPHONES.has(ch)) return all;
+  return [charToPinyin(ch)];
+}
+
 function expandPinyinVariants(norm: string): PinyinVariant[] {
   if (!norm) return [];
   const stripped = norm.replace(GENERIC_SUFFIX_RE, "");
@@ -481,11 +496,11 @@ function expandPinyinVariants(norm: string): PinyinVariant[] {
   for (const ch of norm) {
     let options: readonly string[];
     if (CJK_RE.test(ch)) {
-      options = POLYPHONE_SYLLABLES[ch] ?? [charToPinyin(ch)];
+      options = polyphoneOptions(ch);
     } else {
       options = [ch.toLowerCase()];
     }
-    if (options.length > 1 && combos.length * options.length <= 8) {
+    if (options.length > 1 && combos.length * options.length <= MAX_PINYIN_COMBOS) {
       const next: string[][] = [];
       for (const prefix of combos) {
         for (const opt of options) next.push([...prefix, opt]);
@@ -518,15 +533,242 @@ export interface FuzzySearchIndex<T extends CommunityEntry> {
   search(query: string, options?: FuzzySearchOptions): FuzzySearchMatch<T>[];
 }
 
+const BASE_GENERIC_SUFFIX_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府)$/u;
+
 function charSimilarityScore(queryNorm: string, targetNorm: string): number {
   if (!queryNorm || !targetNorm) return 0;
   if (queryNorm === targetNorm) return 1;
   const maxLen = Math.max(queryNorm.length, targetNorm.length);
   const dist = levenshteinDistance(queryNorm, targetNorm);
   const levSim = Math.max(0, 1 - dist / maxLen);
-  const prefixBonus = targetNorm.startsWith(queryNorm) ? 0.15 : 0;
+  const startsWith = targetNorm.startsWith(queryNorm);
+  const prefixBonus = startsWith ? 0.15 : 0;
   const containsBonus = targetNorm.includes(queryNorm) ? 0.08 : 0;
-  return Math.min(1, levSim + prefixBonus + containsBonus);
+  let sim = Math.min(1, levSim + prefixBonus + containsBonus);
+  // 1) 前缀匹配优先于中段/尾部包含：长名前缀匹配不应被长度惩罚压到短名中段包含之后。
+  if (startsWith && queryNorm.length >= 2) sim = Math.max(sim, 0.9);
+  // 2) 查询 + 单个通用住宅后缀 = 候选标准名（如「逸兴」→「逸兴家园」）：用户省略后缀时与标准名同等可信。
+  if (startsWith && targetNorm.length > queryNorm.length) {
+    const rest = targetNorm.slice(queryNorm.length);
+    if (BASE_GENERIC_SUFFIX_ONLY_RE.test(rest)) sim = Math.max(sim, 0.95);
+  }
+  return sim;
+}
+
+/** 查询末尾多写/少写的通用后缀（只收多字后缀；单字「苑/园/院」不剥，避免误伤真实名称）。 */
+const QUERY_GENERIC_SUFFIX_RE = /(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园)$/u;
+/** 只剩通用词时不能当回退查询，否则「上海小区」会被拆成「小区」召回一堆无关结果。 */
+const QUERY_GENERIC_ONLY_RE = /^(?:小区|花园|花苑|家园|新村|雅苑|公寓|名苑|名园|苑|园|院|城|里|庭|府|大楼|大厦|广场|中心|商厦)$/u;
+const QUERY_LATIN_GENERIC_ONLY_RE = /^(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|gongyu|mingyuan)$/u;
+/**
+ * 楼栋/楼层/房间等噪音尾巴：中远两湾城241号楼802室、仁美里三楼朝南、XX小区3号楼2单元301。
+ * 必须含「号楼/楼/栋/幢/单元/室/层/户/座」之一；裸「XX路1455弄2号」不剥，避免把真实门牌地址拆成路名。
+ */
+const QUERY_NOISE_SUFFIX_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)?(?:[0-9]+|[一二三四五六七八九十百]+)?(?:号楼|楼|栋|幢|单元|室|层|户|座).*$/u;
+/** 全拼查询末尾多写的通用后缀：shangjingyuanxiaoqu → shangjingyuan。 */
+const QUERY_LATIN_SUFFIX_RE = /(?:xiaoqu|huayuan|jiayuan|xincun|yayuan|gongyu|mingyuan)$/u;
+/** 地址型查询（路/街/弄/号/方位描述等）：用于启用「完整地址精确命中」同分优先。 */
+const ADDRESS_LIKE_QUERY_RE = /(?:路|街|道|弄|巷|号|靠近|旁边|对面|附近)/u;
+/**
+ * 只有门牌号/弄、没有「号楼/楼/室」等强楼栋标记的尾巴：中远两湾城241号、宝林六村12号、张园12弄。
+ * 只在去掉尾巴后能精确命中小区别名/名称时启用，避免把真实道路门牌拆成路名。
+ */
+const QUERY_WEAK_ADDRESS_TAIL_RE = /(?:[0-9]+|[一二三四五六七八九十百]+)(?:号|弄)$/u;
+const ROAD_ONLY_CORE_RE = /(?:路|街|道)$/u;
+
+interface QueryPrefixSets {
+  city: readonly string[];
+  district: readonly string[];
+  districtBare: readonly string[];
+  /** 仅由行政区划词构成，不能作为回退查询（如「上海」「浦东」「新区」）。 */
+  all: ReadonlySet<string>;
+}
+
+function sortLongestFirst(values: Iterable<string>): string[] {
+  return [...new Set(values)]
+    .filter((value) => value.length >= 2)
+    .sort((a, b) => b.length - a.length || a.localeCompare(b));
+}
+
+/** 从索引条目收集城市/区县前缀（含「上海市」→「上海」、「浦东新区」→「浦东」），供带地名查询回退。 */
+function buildQueryPrefixSets<T extends CommunityEntry>(entries: readonly T[]): QueryPrefixSets {
+  const city = new Set<string>(["上海", "上海市"]);
+  const district = new Set<string>();
+  const districtBare = new Set<string>();
+
+  for (const entry of entries) {
+    if (!entry) continue;
+    const c = normalizeSearchTerm(typeof entry.city === "string" ? entry.city : "").normalized;
+    if (c.length >= 2) {
+      city.add(c);
+      const bare = c.replace(/市$/u, "");
+      if (bare.length >= 2) city.add(bare);
+    }
+    const d = normalizeSearchTerm(typeof entry.district === "string" ? entry.district : "").normalized;
+    if (d.length >= 3 && /(?:新区|区|县)$/u.test(d)) {
+      district.add(d);
+      const bare = d.replace(/(?:新区|区|县)$/u, "");
+      if (bare.length >= 2) districtBare.add(bare);
+    }
+  }
+
+  // 全拼城市/区县前缀（shanghai、pudong、minhang…）：让 shanghaishangjingyuan 也能回退到 shangjingyuan。
+  const latinCity = new Set<string>(["shanghai", "shanghaishi"]);
+  for (const entry of entries) {
+    if (!entry) continue;
+    if (typeof entry.city === "string" && entry.city) {
+      const full = toPinyin(entry.city).full;
+      if (full) {
+        latinCity.add(full);
+        const bare = full.replace(/shi$/u, "");
+        if (bare.length >= 2) latinCity.add(bare);
+      }
+    }
+    if (typeof entry.district === "string" && /(?:新区|区|县)$/u.test(entry.district)) {
+      const full = toPinyin(entry.district).full;
+      if (full) {
+        district.add(full);
+        const bare = full.replace(/(?:xinqu|qu|xian)$/u, "");
+        if (bare.length >= 2) districtBare.add(bare);
+      }
+    }
+  }
+  for (const value of latinCity) city.add(value);
+
+  const cityList = sortLongestFirst(city);
+  const districtList = sortLongestFirst(district);
+  const bareList = sortLongestFirst(districtBare)
+    .filter((value) => !cityList.includes(value) && !districtList.includes(value));
+  return {
+    city: cityList,
+    district: districtList,
+    districtBare: bareList,
+    all: new Set([...cityList, ...districtList, ...bareList, "新区", "区", "县", "市"]),
+  };
+}
+
+/** 拉丁查询是否命中某个小区/别名/成员的完整全拼（而非更长拼音串里的前缀）。 */
+function isExactPinyinHit(entry: CommunityEntry, query: string): boolean {
+  const names = [entry.name, ...(entry.aliases ?? []), ...(entry.members ?? [])];
+  return names.some((name) => typeof name === "string" && name.length > 0 && toPinyin(name).full === query);
+}
+
+/** 回退词是否只是原查询去掉末尾通用后缀（小区/花园…）得到的；用于保护已有的 contains 命中。 */
+function isSuffixOnlyFallback(base: string, fallback: string): boolean {
+  if (!base.startsWith(fallback) || base === fallback) return false;
+  let rest = base.slice(fallback.length);
+  for (let round = 0; round < 4 && rest; round += 1) {
+    const next = rest.replace(QUERY_GENERIC_SUFFIX_RE, "").replace(QUERY_LATIN_SUFFIX_RE, "");
+    if (next === rest) break;
+    rest = next;
+  }
+  return rest === "";
+}
+
+/**
+ * 原始查询无结果时，按“代价从小到大”生成回退查询：
+ *   1. 去掉末尾多写的「小区/花园/公寓…」（如 尚景园小区 → 尚景园）
+ *   2. 去掉城市/区县前缀（如 上海尚景园 / 闵行区尚景园 → 尚景园）
+ *   3. 两者组合（如 上海市闵行区尚景园小区 → 尚景园）
+ * 顺序很重要：先试「静安新城小区 → 静安新城」，再试「静安 + 新城小区」，
+ * 避免把含区名的社区名误拆。回退只在原始查询零结果时启用，不影响正常命中。
+ */
+function queryFallbackTerms(term: NormalizedTerm, prefixes: QueryPrefixSets): NormalizedTerm[] {
+  const start = term.normalized;
+  // 带「小区」等显式后缀时允许回退到两字名（张园小区 → 张园）；否则至少三字，避免「浦东机场 → 机场」。
+  // 全拼查询至少保留 5 个字母：避免 huijiayuan（无此小区）被剥成 hui 后误召回一批汇/惠系小区。
+  const minLen = term.isLatinOnly ? 5 : (QUERY_GENERIC_SUFFIX_RE.test(start) ? 2 : 3);
+  const accepted = (value: string): boolean =>
+    value.length >= minLen
+    && value !== start
+    && !prefixes.all.has(value)
+    && !QUERY_GENERIC_ONLY_RE.test(value)
+    && !QUERY_LATIN_GENERIC_ONLY_RE.test(value);
+
+  const best = new Map<string, number>([[start, 0]]);
+  const queue: Array<{ value: string; cost: number }> = [{ value: start, cost: 0 }];
+
+  while (queue.length > 0 && best.size < 40) {
+    queue.sort((a, b) => a.cost - b.cost || b.value.length - a.value.length || a.value.localeCompare(b.value));
+    const current = queue.shift()!;
+    if (current.cost >= 8 || current.cost > (best.get(current.value) ?? Number.POSITIVE_INFINITY)) continue;
+
+    const enqueue = (next: string, extra: number): void => {
+      if (!accepted(next)) return;
+      const nextCost = current.cost + extra;
+      const known = best.get(next);
+      if (known === undefined || nextCost < known) {
+        best.set(next, nextCost);
+        queue.push({ value: next, cost: nextCost });
+      }
+    };
+
+    const suffixStripped = current.value.replace(QUERY_GENERIC_SUFFIX_RE, "");
+    if (suffixStripped !== current.value) enqueue(suffixStripped, 1);
+
+    const noiseStripped = current.value.replace(QUERY_NOISE_SUFFIX_RE, "");
+    if (noiseStripped !== current.value) enqueue(noiseStripped, 1);
+
+    const latinSuffixStripped = current.value.replace(QUERY_LATIN_SUFFIX_RE, "");
+    if (latinSuffixStripped !== current.value) enqueue(latinSuffixStripped, 1);
+
+    // 城市/区县前缀可能互相包含（shanghai / shanghaishi、pudong / pudongxinqu），全部尝试；
+    // 避免「shanghai + 市京一村」被误拆成「shanghaishi + 境一村」。
+    for (const prefix of prefixes.city) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 2);
+      }
+    }
+    for (const prefix of prefixes.district) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 2);
+      }
+    }
+    for (const prefix of prefixes.districtBare) {
+      if (current.value.length > prefix.length && current.value.startsWith(prefix)) {
+        enqueue(current.value.slice(prefix.length), 3);
+      }
+    }
+  }
+
+  return [...best.entries()]
+    .filter(([value]) => value !== start)
+    .sort((a, b) => a[1] - b[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([value]) => normalizeSearchTerm(value))
+    .filter((candidate) => candidate.normalized && candidate.normalized !== start);
+}
+
+/**
+ * 处理「小区名 + 12号/12弄」这类只有门牌号的查询：
+ * 先去掉尾部号/弄，再对核心递归做常规回退（支持 上海市长宁区中远两湾城241号、张园小区12号）。
+ * 只在核心本身是真实小区名/别名且精确命中时由调用方采用，避免把「控江路1455弄」等真实地址乱拆。
+ */
+function weakAddressTailTerms(
+  term: NormalizedTerm,
+  prefixes: QueryPrefixSets,
+  knownFallbackTerms: readonly NormalizedTerm[],
+): NormalizedTerm[] {
+  const sources = [term, ...knownFallbackTerms];
+  if (!sources.some((source) => QUERY_WEAK_ADDRESS_TAIL_RE.test(source.normalized))) return [];
+  const out = new Map<string, NormalizedTerm>();
+  const add = (candidate: NormalizedTerm): void => {
+    const value = candidate.normalized;
+    if (!value || value === term.normalized) return;
+    if (value.length < 2 || prefixes.all.has(value)) return;
+    if (QUERY_GENERIC_ONLY_RE.test(value) || QUERY_LATIN_GENERIC_ONLY_RE.test(value)) return;
+    if (ROAD_ONLY_CORE_RE.test(value)) return;
+    if (!out.has(value)) out.set(value, candidate);
+  };
+  for (const source of sources) {
+    const stripped = source.normalized.replace(QUERY_WEAK_ADDRESS_TAIL_RE, "");
+    if (stripped === source.normalized || stripped.length < 2) continue;
+    if (ROAD_ONLY_CORE_RE.test(stripped)) continue;
+    const strippedTerm = normalizeSearchTerm(stripped);
+    add(strippedTerm);
+    for (const fallback of queryFallbackTerms(strippedTerm, prefixes)) add(fallback);
+  }
+  return [...out.values()];
 }
 
 export function createFuzzySearchIndex<T extends CommunityEntry>(
@@ -568,12 +810,30 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       indexed[order[rank]].sortRank = rank;
     }
 
+    const queryPrefixes = buildQueryPrefixSets(entries);
+
   return {
     size: indexed.length,
     search(query: string, options: FuzzySearchOptions = {}): FuzzySearchMatch<T>[] {
-      const term = normalizeSearchTerm(query);
-      if (!term.normalized) return [];
+      const baseTerm = normalizeSearchTerm(query);
+      if (!baseTerm.normalized) return [];
+      const normalFallbackTerms = queryFallbackTerms(baseTerm, queryPrefixes);
+      const knownTerms = [baseTerm, ...normalFallbackTerms];
+      const knownTermSet = new Set(knownTerms.map((term) => term.normalized));
+      const weakTailTerms = weakAddressTailTerms(baseTerm, queryPrefixes, normalFallbackTerms)
+        .filter((term) => !knownTermSet.has(term.normalized));
+      const weakTailSet = new Set(weakTailTerms.map((term) => term.normalized));
+      const attempts = [...knownTerms, ...weakTailTerms];
 
+      // 原始查询有 exact/alias（>=90）时立即采用；包含/形近/弱匹配才尝试回退。
+      // 回退结果必须更强（exact/alias 覆盖弱匹配；exact 可覆盖 contains，如「榴云新村小区」）。
+      let attemptNo = 0;
+      let baseHadResults = false;
+      let baseTopScore = -1;
+      let bestTopScore = -1;
+      let bestResults: FuzzySearchMatch<T>[] | null = null;
+      for (const term of attempts) {
+      const isWeakTail = weakTailSet.has(term.normalized);
       const q = term.normalized;
       const qCanonical = term.canonical;
       const qLen = q.length;
@@ -600,9 +860,15 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         charSimilarity: number;
         lenDiff: number;
         sortRank: number;
+        /** 同分时候选是否精确命中查询全拼（如「华会公寓」→「华汇公寓」huahui），用于压过普通编辑距离。 */
+        pinyinExact: boolean;
+        /** 地址型查询是否与候选地址完全相等（整条地址比「地址包含」更强）。 */
+        addressExact: boolean;
       }
 
       const results: RankedCandidate[] = [];
+      // 地址型查询的判定与具体候选无关，提到循环外，避免每个候选重复跑正则。
+      const addressQuery = term.hasCjk && q.length >= 4 && ADDRESS_LIKE_QUERY_RE.test(q);
 
       for (const item of indexed) {
         if (filterCity && item.normCity !== filterCity) {
@@ -616,6 +882,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         let bestReason: FuzzyMatchReason | null = null;
         let bestText = item.name.raw;
         let bestLatinTarget = "";
+        let hasExactPinyin = false;
+        // 街道/门牌类查询长度>=4 且与某小区地址完全一致时，同分优先于「地址包含」与「名称包含」。
+        // 短道路名（如「新华路」）不启用，避免把「新华路一号」换成只写路名的地址。
+        const addressExact = addressQuery && Boolean(item.addressNorm) && item.addressNorm === q;
 
         const consider = (
           score: number,
@@ -679,7 +949,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                 break;
               }
             }
-            if (!aliasHit && qLen >= 2 && item.addressNorm && item.addressNorm.includes(q)) {
+            if (!aliasHit && qLen >= 3 && item.addressNorm && item.addressNorm.includes(q)) {
               consider(80, "contains", item.entry.address ?? item.name.raw);
             }
           }
@@ -704,14 +974,15 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                 if (bestScore >= 75) break;
               }
             }
-          } else if (qLen === 2 && bestScore < 60) {
-            // 精准补齐三字小区名漏中间一字（如「尚园」->「尚景园」），不影响四字及以上（如「紫花」不误命中「紫竹花苑」）
+          } else if (qLen === 2 && bestScore < 75) {
+            // 精准补齐三字小区名漏中间一字（如「尚园」->「尚景园」），不影响四字及以上（如「紫花」不误命中「紫竹花苑」）。
+            // PRD 中编辑距离1=75；此前给 60 会被同音(70)/包含(80)压过，现按 75 对齐，reason 仍是 edit_distance_1。
             if (
               item.name.norm.length === 3 &&
               item.name.norm[0] === q[0] &&
               item.name.norm[2] === q[1]
             ) {
-              consider(60, "edit_distance_1", item.name.raw);
+              consider(75, "edit_distance_1", item.name.raw);
             } else {
               for (const alias of item.aliases) {
                 if (
@@ -719,7 +990,7 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
                   alias.norm[0] === q[0] &&
                   alias.norm[2] === q[1]
                 ) {
-                  consider(60, "edit_distance_1", alias.raw);
+                  consider(75, "edit_distance_1", alias.raw);
                   break;
                 }
               }
@@ -728,11 +999,29 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         }
 
         // 6. 拼音匹配（全拼/同音字 70，首字母 50；支持多音字、音节边界校验与同音前缀/去后缀召回）
-        if (bestScore < 70) {
+        // 中文查询即使已有编辑距离(75)命中，也继续识别「全拼精确命中」用于同分 tie-break：
+        // 「华会公寓」→「华汇公寓」与「华飞公寓」同为编辑距离 1，但前者 huahui 完全同音，应排前。
+        const pinyinGate = term.hasCjk ? 80 : 70;
+        if (bestScore < pinyinGate) {
+          if (term.hasCjk && bestScore >= 70 && qPinyin) {
+            // 已有编辑距离1(75)等候选时，全拼70分不会改变分数，只做轻量「完整同音」识别供同分 tie-break，
+            // 不再跑完整拼音召回（显著降低热路径开销）。
+            const full = qPinyin.full;
+            // 完整同音必然等长（少数字母/多音字除外，但本路径只做同分 tie-break），先比长度可跳过绝大多数候选。
+            const sameLength = item.name.norm.length === qLen
+              || item.aliases.some((alias) => alias.norm.length === qLen);
+            if (sameLength && (
+              (item.name.norm.length === qLen && item.name.variants.some((v) => v.full === full))
+              || item.aliases.some((alias) => alias.norm.length === qLen && alias.variants.some((v) => v.full === full))
+            )) {
+              hasExactPinyin = true;
+            }
+          } else {
           const checkPinyin = (target: IndexedText): void => {
             if (term.isLatinOnly && qLen >= 2) {
               for (const v of target.variants) {
                 if (v.full === q) {
+                  hasExactPinyin = true;
                   consider(70, "pinyin_full", target.raw, v.full);
                   return;
                 }
@@ -752,8 +1041,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
               }
             } else if (term.hasCjk && qPinyin && qLen >= 2 && qSyllableToken) {
               for (const v of target.variants) {
+                const fullEqual = Boolean(v.full && v.full === qPinyin.full);
+                if (fullEqual) hasExactPinyin = true;
                 if (
-                  (v.full && v.full === qPinyin.full) ||
+                  fullEqual ||
                   v.strippedSyllableJoined === qSyllableToken ||
                   (qLen >= 3 && v.syllableJoined.includes(qSyllableToken))
                 ) {
@@ -765,11 +1056,12 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
           };
 
           checkPinyin(item.name);
-          if (bestScore < 70) {
+          if (bestScore < pinyinGate) {
             for (const alias of item.aliases) {
               checkPinyin(alias);
               if (bestScore >= 70 && bestLatinTarget.length === qLen) break;
             }
+          }
           }
         }
 
@@ -798,6 +1090,8 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
             charSimilarity: sim,
             lenDiff,
             sortRank: item.sortRank,
+            pinyinExact: hasExactPinyin,
+            addressExact,
           });
         }
       }
@@ -805,6 +1099,10 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
       // PRD §5.2 排序规则（0 次运行时 normalize 与 0 次 Collator 调用）：
       results.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
+        // 同分时，精确同音（查询全拼 == 候选全拼）优先于普通编辑距离/形近候选。
+        if (a.pinyinExact !== b.pinyinExact) return Number(b.pinyinExact) - Number(a.pinyinExact);
+        // 地址型查询同分时，完整地址精确命中优先于地址/名称部分包含。
+        if (a.addressExact !== b.addressExact) return Number(b.addressExact) - Number(a.addressExact);
         if (Math.abs(b.charSimilarity - a.charSimilarity) > 1e-6) {
           return b.charSimilarity - a.charSimilarity;
         }
@@ -812,16 +1110,53 @@ export function createFuzzySearchIndex<T extends CommunityEntry>(
         return a.sortRank - b.sortRank;
       });
 
-      const defaultLimit = qLen <= 2 ? 20 : 50;
-      const limit = options.limit ?? defaultLimit;
-      const sliced = limit > 0 ? results.slice(0, limit) : results;
-      return sliced.map(({ entry, score, reason, matchedText, charSimilarity }) => ({
-        entry,
-        score,
-        reason,
-        matchedText,
-        charSimilarity,
-      }));
+      if (results.length > 0) {
+        const defaultLimit = qLen <= 2 ? 20 : 50;
+        const limit = options.limit ?? defaultLimit;
+        const sliced = limit > 0 ? results.slice(0, limit) : results;
+        const mapped = sliced.map(({ entry, score, reason, matchedText, charSimilarity }) => ({
+          entry,
+          score,
+          reason,
+          matchedText,
+          charSimilarity,
+        }));
+        const topScore = results[0].score;
+        // 完整全拼命中（查询恰好等于本名/别名/成员的拼音，而不是更长拼音串里的前缀）按 exact 级看待；
+        // 这样 pudongxinquhuajiayuan 会选「华佳苑 huajiayuan」而不是「浦东新区华夏金桂苑 pudongxinquhua…」。
+        const exactPinyin = term.isLatinOnly && results[0].reason === "pinyin_full"
+          && isExactPinyinHit(results[0].entry, term.normalized);
+        const rankScore = exactPinyin ? Math.max(topScore, 90) : topScore;
+        if (attemptNo === 0) {
+          baseHadResults = true;
+          baseTopScore = topScore;
+          // exact/alias 或完整全拼直接采用，不做回退。
+          if (topScore >= 90 || exactPinyin) return mapped;
+          // 原始查询只有 contains/形近/弱匹配时先保留它；后续回退结果必须更强才会覆盖。
+          bestTopScore = rankScore;
+          bestResults = mapped;
+        } else if (isWeakTail) {
+          // 「小区名+12号/12弄」只有去掉尾巴后精确命中真实小区/别名时才采用；不采用其模糊命中。
+          // 原查询已有编辑距离1(75)/包含(80)的强候选时保留原候选，避免把「通河二村-6号」的号段记录
+          // 降级成泛化的「通河二村」，也保证既有 dropMid 等指标不回退。
+          if (rankScore >= 90 && rankScore > bestTopScore && baseTopScore < 75) {
+            bestTopScore = rankScore;
+            bestResults = mapped;
+          }
+        } else if (
+          rankScore > bestTopScore
+          && (!baseHadResults || (rankScore >= 90 && (baseTopScore < 80 || isSuffixOnlyFallback(baseTerm.normalized, term.normalized))))
+        ) {
+          // 已有 contains/形近(>=80) 命中时，只有「原查询去末尾小区/花园后缀」得到的 strong 回退才能覆盖；
+          // 避免「上海大花园」被剥成「大花园」后抢走「上海大花园小区」的 contains；同时让「榴云新村小区」优先于长工程名。
+          bestTopScore = rankScore;
+          bestResults = mapped;
+        }
+        if (bestTopScore >= 100) break;
+      }
+      attemptNo += 1;
+      }
+      return bestResults ?? [];
     },
   };
 }
@@ -852,6 +1187,79 @@ function escapeHtml(value: string): string {
   );
 }
 
+interface CharReading {
+  full: string;
+  init: string;
+}
+
+/** 单个字符（NFKC 后）的所有可能读音；标点/空白返回空数组（匹配时视为透明）。 */
+function readingsOfNorm(norm: string): CharReading[] {
+  if (!norm) return [];
+  if (norm.length === 1 && CJK_RE.test(norm)) {
+    return polyphoneOptions(norm).map((s) => ({ full: s, init: s[0] ?? "" }));
+  }
+  // 拉丁字母/数字（含 Ⅱ→ii 这类 NFKC 展开）：每个字母自成一个首字母单位
+  return [{ full: norm, init: norm }];
+}
+
+/**
+ * 在 chars 上找一段连续区间，使其读音（按 full 或 init）依次拼成 q。
+ * 起点必须落在字符边界；全拼允许最后一个音节只写前缀（如 sha 命中 shang）。
+ * 返回 [起始字符下标, 结束字符下标]（闭区间）。
+ */
+function matchPinyinRun(
+  readings: readonly CharReading[][],
+  q: string,
+  key: "full" | "init",
+): [number, number] | null {
+  const n = readings.length;
+  const walk = (i: number, pos: number, start: number, last: number): [number, number] | null => {
+    if (pos === q.length) return [start, last];
+    if (i >= n) return null;
+    const opts = readings[i];
+    if (opts.length === 0) return walk(i + 1, pos, start, last);
+    for (const opt of opts) {
+      const piece = opt[key];
+      if (!piece) continue;
+      if (q.startsWith(piece, pos)) {
+        const hit = walk(i + 1, pos + piece.length, start < 0 ? i : start, i);
+        if (hit) return hit;
+      } else if (key === "full") {
+        const rest = q.slice(pos);
+        if (rest.length > 0 && piece.startsWith(rest)) return [start < 0 ? i : start, i];
+      }
+    }
+    return null;
+  };
+  for (let s = 0; s < n; s++) {
+    if (readings[s].length === 0) continue;
+    const hit = walk(s, 0, -1, -1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 最长公共连续子串（按字符），返回 normJoined 上的 [起, 止) 偏移。 */
+function longestCommonRun(text: string, q: string): [number, number] | null {
+  let best = 0;
+  let bestEnd = 0;
+  let prev = new Int32Array(q.length + 1);
+  for (let i = 1; i <= text.length; i++) {
+    const curr = new Int32Array(q.length + 1);
+    for (let j = 1; j <= q.length; j++) {
+      if (text[i - 1] === q[j - 1]) {
+        curr[j] = prev[j - 1] + 1;
+        if (curr[j] > best) {
+          best = curr[j];
+          bestEnd = i;
+        }
+      }
+    }
+    prev = curr;
+  }
+  return best > 0 ? [bestEnd - best, bestEnd] : null;
+}
+
 export function highlightMatchedText(text: string, query: string): string {
   const source = String(text ?? "");
   const term = normalizeSearchTerm(query);
@@ -860,64 +1268,115 @@ export function highlightMatchedText(text: string, query: string): string {
   const chars = [...source];
   const flags = new Uint8Array(chars.length);
   const q = term.normalized;
-
-  // 1) 优先高亮连续子串（忽略大小写与全半角）
   const normChars = chars.map((ch) => normalizeSearchTerm(ch).normalized);
   const normJoined = normChars.join("");
-  const exactIdx = normJoined.indexOf(q);
-  if (exactIdx !== -1) {
-    // 映射 normJoined 的偏移回原始字符索引
+
+  /** 把 normJoined 上的 [from, to) 偏移映射回原字符并打标。 */
+  const flagOffsets = (from: number, to: number): void => {
     let offset = 0;
     for (let i = 0; i < chars.length; i++) {
       const len = normChars[i].length;
-      if (len > 0 && offset + len > exactIdx && offset < exactIdx + q.length) {
-        flags[i] = 1;
-      }
+      if (len > 0 && offset + len > from && offset < to) flags[i] = 1;
       offset += len;
     }
-  } else if (term.isLatinOnly) {
-    // 2) 拼音全拼或首字母匹配高亮
-    const syllables = chars.map((ch) => {
-      const norm = normalizeSearchTerm(ch).normalized;
-      return norm ? toPinyin(norm).full : "";
-    });
-    const initials = syllables.map((s) => (s ? s[0] : ""));
+  };
 
-    const fullJoined = syllables.join("");
-    const fullIdx = fullJoined.indexOf(q);
-    if (fullIdx !== -1) {
-      let offset = 0;
-      for (let i = 0; i < chars.length; i++) {
-        const len = syllables[i].length;
-        if (len > 0 && offset + len > fullIdx && offset < fullIdx + q.length) {
-          flags[i] = 1;
-        }
-        offset += len;
-      }
-    } else {
-      const initJoined = initials.join("");
-      const initIdx = initJoined.indexOf(q);
-      if (initIdx !== -1) {
-        let offset = 0;
-        for (let i = 0; i < chars.length; i++) {
-          const len = initials[i].length;
-          if (len > 0 && offset + len > initIdx && offset < initIdx + q.length) {
-            flags[i] = 1;
-          }
-          offset += len;
-        }
-      }
+  const flagRun = (run: [number, number] | null): boolean => {
+    if (!run) return false;
+    for (let i = run[0]; i <= run[1]; i++) flags[i] = 1;
+    return true;
+  };
+
+  let done = false;
+
+  // 1) 连续子串（忽略大小写、全半角、标点空白）
+  const exactIdx = normJoined.indexOf(q);
+  if (exactIdx !== -1) {
+    flagOffsets(exactIdx, exactIdx + q.length);
+    done = true;
+  }
+
+  // 2) 形近字：按 canonical 做连续子串
+  if (!done && term.hasCjk) {
+    const canonJoined = canonicalizeSimilarChars(normJoined);
+    const idx = canonJoined.indexOf(term.canonical);
+    if (idx !== -1) {
+      flagOffsets(idx, idx + term.canonical.length);
+      done = true;
     }
-  } else {
-    // 3) 形近字 / 编辑距离：高亮与搜索词相同或形近的字符
-    const qCharSet = new Set([...q]);
-    const qCanonSet = new Set([...term.canonical]);
-    for (let i = 0; i < chars.length; i++) {
-      const nc = normChars[i];
-      if (!nc) continue;
-      if (qCharSet.has(nc) || qCanonSet.has(canonicalizeSimilarChars(nc))) {
-        flags[i] = 1;
+  }
+
+  const readings = chars.map((_, i) => readingsOfNorm(normChars[i]));
+
+  // 3) 拉丁查询：全拼 / 首字母（支持多音字、按音节边界对齐）。
+  //    两条都可能命中时取覆盖字符更多的一条：例如 "sh" 对「上海花园」，
+  //    全拼前缀只能亮「上」，首字母完整命中应亮「上海」。
+  //    查询回退新增的全拼后缀（xiaoqu）与城市/区县前缀（shanghai/pudong…）也要能高亮：
+  //    先试原查询/去后缀，再从后部找与目标全拼对齐的片段（shanghaishangjingyuan → shangjingyuan）。
+  if (!done && term.isLatinOnly) {
+    const tryRun = (text: string): [number, number] | null => {
+      if (!text) return null;
+      const fullRun = matchPinyinRun(readings, text, "full");
+      const initRun = matchPinyinRun(readings, text, "init");
+      return fullRun && initRun
+        ? (initRun[1] - initRun[0] > fullRun[1] - fullRun[0] ? initRun : fullRun)
+        : fullRun ?? initRun;
+    };
+    let best: [number, number] | null = null;
+    const considerRun = (run: [number, number] | null): void => {
+      if (run && (!best || run[1] - run[0] > best[1] - best[0])) best = run;
+    };
+
+    const bases: string[] = [q];
+    let stripped = q;
+    for (let round = 0; round < 2; round += 1) {
+      const next = stripped.replace(QUERY_LATIN_SUFFIX_RE, "");
+      if (next === stripped) break;
+      stripped = next;
+      bases.push(stripped);
+    }
+
+    for (const base of bases) considerRun(tryRun(base));
+    // 城市/区县全拼前缀（shanghai / pudong / minhang…）在查询开头时，目标全拼位于后部；
+    // 尝试各个后缀片段，取覆盖目标字符最多的一条。必须覆盖 >=2 个字，
+    // 避免 shanghaishangjingyuan 对「上海大花园」只凭末尾 yuan 亮一个「园」。
+    if (!best) {
+      let suffixBest: [number, number] | null = null;
+      for (const base of bases) {
+        for (let start = 1; start < base.length; start += 1) {
+          const slice = base.slice(start);
+          if (slice.length < 2) break;
+          const run = tryRun(slice);
+          if (run && run[1] - run[0] + 1 >= 2 && (!suffixBest || run[1] - run[0] > suffixBest[1] - suffixBest[0])) {
+            suffixBest = run;
+          }
+        }
       }
+      best = suffixBest;
+    }
+    done = flagRun(best);
+  }
+
+  // 4) 中文查询的同音/近音：用查询自己的全拼去对齐，得到连续区间
+  if (!done && term.hasCjk) {
+    const qFull = toPinyin(q).full;
+    done = flagRun(matchPinyinRun(readings, qFull, "full"));
+  }
+
+  // 5) 兜底：只高亮最长公共连续片段（≥2 字），避免整句里散落的单字乱亮
+  if (!done) {
+    const run = longestCommonRun(normJoined, q);
+    if (run && (run[1] - run[0] >= 2 || q.length <= 2)) {
+      flagOffsets(run[0], run[1]);
+    }
+  }
+
+  // 被标点/空白隔开的两段高亮合并成一段，避免 <mark> 被切碎
+  for (let i = 1; i < chars.length - 1; i++) {
+    if (flags[i] === 0 && normChars[i] === "" && flags[i - 1] === 1) {
+      let j = i;
+      while (j < chars.length && normChars[j] === "" && flags[j] === 0) j++;
+      if (j < chars.length && flags[j] === 1) for (let k = i; k < j; k++) flags[k] = 1;
     }
   }
 

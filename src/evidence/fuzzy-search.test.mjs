@@ -285,3 +285,43 @@ test("P4a 准确率增强：多音字双路径、同音去后缀、三字名漏�
   // 6. 连续重复乱码首字母 zzzz 不得误命中含“住宅整治”的长工程名
   assert.deepEqual(index.search("zzzz", { city: "上海" }), []);
 });
+
+test("排名结构信号：前缀匹配优先于中段包含；省略通用后缀仍与标准名同等可信；2字补中字按编辑距离1计", () => {
+  // 前缀 vs 中段：短名中段包含不能压过长名前缀
+  const prefixIdx = createFuzzySearchIndex([
+    { id: "mid", name: "杉林新月", city: "上海市", district: "闵行区" },
+    { id: "pre", name: "新月福邸（含锦绣园）", city: "上海市", district: "闵行区" },
+  ]);
+  assert.equal(prefixIdx.search("新月", { city: "上海" })[0]?.entry.id, "pre");
+
+  // 省略通用住宅后缀：逸兴 → 逸兴家园 应优于非住宅后缀的短名 逸兴大楼
+  const suffixIdx = createFuzzySearchIndex([
+    { id: "building", name: "逸兴大楼", city: "上海市", district: "徐汇区" },
+    { id: "home", name: "逸兴家园", city: "上海市", district: "徐汇区" },
+  ]);
+  assert.equal(suffixIdx.search("逸兴", { city: "上海" })[0]?.entry.id, "home");
+
+  // 2 字漏中间一字：祥苑 → 祥泰苑，按 PRD edit_distance_1=75，不被同音候选(70)压过
+  const missingIdx = createFuzzySearchIndex([
+    { id: "xiangtai", name: "祥泰苑", city: "上海市", district: "浦东新区" },
+    { id: "xiangyuan", name: "香园小区", city: "上海市", district: "浦东新区" },
+  ]);
+  const missing = missingIdx.search("祥苑", { city: "上海" })[0];
+  assert.equal(missing?.entry.id, "xiangtai");
+  assert.equal(missing?.score, 75);
+  assert.equal(missing?.reason, "edit_distance_1");
+});
+
+test("同音错字排序：编辑距离同为 1 时，完整同音候选优先于普通形近候选", () => {
+  const index = createFuzzySearchIndex([
+    { id: "fei", name: "华飞公寓", city: "上海市", district: "闵行区" },
+    { id: "hui", name: "华汇公寓", city: "上海市", district: "闵行区" },
+    { id: "ying", name: "华莹公寓", city: "上海市", district: "闵行区" },
+  ]);
+  const hits = index.search("华会公寓", { city: "上海" });
+  // 三个候选都是编辑距离 1 (75)，但「华汇公寓」huahui 与查询完全同音，应排第一且分数/原因不变。
+  assert.equal(hits[0]?.entry.id, "hui");
+  assert.equal(hits[0]?.score, 75);
+  assert.equal(hits[0]?.reason, "edit_distance_1");
+  assert.deepEqual(hits.map((m) => m.entry.id).sort(), ["fei", "hui", "ying"]);
+});

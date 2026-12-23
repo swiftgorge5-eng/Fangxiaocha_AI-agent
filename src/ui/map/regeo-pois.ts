@@ -29,12 +29,13 @@ function parsePoiDistance(raw: string | number | undefined): number {
   return Number.isFinite(num) && num >= 0 ? num : Number.POSITIVE_INFINITY;
 }
 
-function firstAoiName(regeocode: RegeocodeResult | null | undefined): string {
+function aoiNamesOf(regeocode: RegeocodeResult | null | undefined): string[] {
+  const names: string[] = [];
   for (const aoi of regeocode?.aois ?? []) {
     const cleaned = cleanName(aoi?.name);
-    if (cleaned) return cleaned;
+    if (cleaned && !names.includes(cleaned)) names.push(cleaned);
   }
-  return "";
+  return names;
 }
 
 /**
@@ -101,10 +102,13 @@ export function needsFallbackPlaceSearch(
   );
   if (withCoords.length === 0) return true;
 
-  const aoiName = firstAoiName(regeocode);
-  if (aoiName && looksResidential(aoiName)) {
+  // 一个点可能落在多个 AOI 里（如「长海一村」「长海二村」同时命中）；任一住宅 AOI 有同名 POI 即算验证通过。
+  // 两字地标（张园）不按住宅 AOI 处理，避免为了它多发 PlaceSearch 或误命名。
+  const residentialAois = aoiNamesOf(regeocode).filter((name) => [...name].length >= 3 && looksResidential(name));
+  if (residentialAois.length > 0) {
     const verified = withCoords.some(
-      (hit) => sameCommunity(aoiName, hit.name) && (hit.distance ?? Infinity) <= AREA_MATCH_RADIUS_M,
+      (hit) => (hit.distance ?? Infinity) <= AREA_MATCH_RADIUS_M
+        && residentialAois.some((name) => sameCommunity(name, hit.name)),
     );
     return !verified;
   }

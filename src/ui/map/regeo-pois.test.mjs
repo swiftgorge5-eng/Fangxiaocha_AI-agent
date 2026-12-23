@@ -30,6 +30,21 @@ test("AOI 为住宅且 regeocode.pois 含同名带坐标住宅 POI：0 次 Place
   assert.equal(place?.precision, "area");
 });
 
+test("数字编码住宅类型 POI（120302）不再被丢弃：可参与命中、距离与 PlaceSearch 判断", () => {
+  const regeo = {
+    formattedAddress: "上海市普陀区中潭路99弄",
+    addressComponent: { city: "上海市", district: "普陀区" },
+    aois: [{ name: "中远两湾城" }],
+    pois: [
+      { name: "中远两湾城", distance: 45, type: "120302", location: { lng: 121.4738, lat: 31.2304 } },
+    ],
+  };
+  const hits = hitsFromRegeocode(regeo, CENTER);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].name, "中远两湾城");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+});
+
 test("AOI 为商场且 regeocode.pois 全是商铺时：必须触发 PlaceSearch 回退，绝不误认商场", () => {
   const regeo = {
     formattedAddress: "上海市普陀区中山北路3300号",
@@ -61,6 +76,51 @@ test("AOI 为商场但 regeocode.pois 已含 150m 内真实住宅小区：0 次 
   const place = resolvePlace(regeo, hits.map((h) => ({ name: h.name, distance: h.distance ?? 999, type: h.type })));
   assert.equal(place?.communityName, "凯旋华庭");
   assert.equal(place?.precision, "nearby");
+});
+
+test("复合 AOI（小区名+门牌）与同名住宅 POI：0 次 PlaceSearch 且判为 area", () => {
+  const center = [121.497, 31.211];
+  const regeo = {
+    formattedAddress: "上海市浦东新区南码头路240弄",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [{ name: "银河小区南码头路240弄" }],
+    pois: [{
+      name: "银河小区南码头路240弄",
+      distance: 40,
+      type: "商务住宅;住宅区;住宅小区",
+      location: { lng: 121.4971, lat: 31.2111 },
+    }],
+  };
+  const hits = hitsFromRegeocode(regeo, center);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].name, "银河小区南码头路240弄");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+
+  const place = resolvePlace(regeo, hits.map((h) => ({ name: h.name, distance: h.distance ?? 999, type: h.type })));
+  assert.equal(place?.communityName, "银河小区南码头路240弄");
+  assert.equal(place?.precision, "area");
+});
+
+test("多个 AOI 中第二个与住宅 POI 同名：0 次 PlaceSearch 且判为 area", () => {
+  const center = [121.53, 31.32];
+  const regeo = {
+    formattedAddress: "上海市杨浦区长海二村",
+    addressComponent: { city: "上海市", district: "杨浦区" },
+    aois: [{ name: "长海一村" }, { name: "长海二村" }],
+    pois: [{
+      name: "长海二村",
+      distance: 90,
+      type: "商务住宅;住宅区;住宅小区",
+      location: { lng: 121.5304, lat: 31.3202 },
+    }],
+  };
+  const hits = hitsFromRegeocode(regeo, center);
+  assert.equal(hits[0]?.name, "长海二村");
+  assert.equal(needsFallbackPlaceSearch(regeo, hits), false);
+
+  const place = resolvePlace(regeo, hits.map((h) => ({ name: h.name, distance: h.distance ?? 999, type: h.type })));
+  assert.equal(place?.communityName, "长海二村");
+  assert.equal(place?.precision, "area");
 });
 
 test("网格缓存重算距离：准星同格内移动 70m 后，按缓存的 poi.location 重算新距离", () => {

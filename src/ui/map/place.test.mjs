@@ -73,6 +73,184 @@ test("附近住宅超过 200 米就不采用", () => {
   assert.equal(place.communityName, "");
 });
 
+test("两字地标 AOI（张园）无同名住宅 POI 时不当小区名；两字住宅 AOI（鎏园）同名时仍按 area", () => {
+  const landmark = resolvePlace(
+    {
+      formattedAddress: "上海市静安区威海路",
+      addressComponent: { city: "上海市", district: "静安区" },
+      aois: [{ name: "张园" }],
+      pois: [],
+    },
+    [{ name: "甲秀里", distance: 161, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(landmark);
+  assert.equal(landmark.precision, "nearby");
+  assert.equal(landmark.communityName, "甲秀里");
+
+  const residential = resolvePlace(
+    {
+      formattedAddress: "上海市宝山区",
+      addressComponent: { city: "上海市", district: "宝山区" },
+      aois: [{ name: "鎏园" }],
+      pois: [],
+    },
+    [{ name: "鎏园", distance: 10, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(residential);
+  assert.equal(residential.precision, "area");
+  assert.equal(residential.communityName, "鎏园");
+});
+
+test("AOI 是企业广场/易园时，不把园区当小区：退到附近住宅 POI", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区张江路",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "和源·中环企业广场" }, { name: "大宁德必易园" }],
+      pois: [],
+    },
+    [{ name: "和源福邸", distance: 151, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "nearby");
+  assert.equal(place.communityName, "和源福邸");
+  assert.equal(place.distance, 151);
+});
+
+test("AOI 清晰像住宅但附近只有隔壁小区 POI：仍采用 AOI，不被隔壁带走", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市普陀区中潭路99弄",
+      addressComponent: { city: "上海市", district: "普陀区" },
+      aois: [{ name: "中远两湾城" }],
+      pois: [],
+    },
+    [{ name: "隔壁小区", distance: 30, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "中远两湾城");
+  assert.equal(place.distance, null);
+});
+
+test("多个 AOI 重叠时：优先用与住宅 POI 同名的 AOI，而非列表第一个", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区惠东路300弄",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "东城社区" }, { name: "惠东路300弄小区" }],
+      pois: [],
+    },
+    [
+      { name: "隔壁小区", distance: 20, type: "商务住宅;住宅区;住宅小区" },
+      { name: "惠东路300弄小区", distance: 71, type: "商务住宅;住宅区;住宅小区" },
+    ],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "惠东路300弄小区");
+  assert.equal(place.distance, 71);
+});
+
+test("多个 AOI 重叠且无同名 POI：取第一个像住宅的 AOI，不用列表里的非住宅面", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市浦东新区惠东路300弄",
+      addressComponent: { city: "上海市", district: "浦东新区" },
+      aois: [{ name: "东城社区" }, { name: "惠东路300弄小区" }],
+      pois: [],
+    },
+    [{ name: "隔壁小区", distance: 20, type: "商务住宅;住宅区;住宅小区" }],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "惠东路300弄小区");
+  assert.equal(place.distance, null);
+});
+
+test("AOI 与较远的同名住宅 POI 交叉验证通过：不被更近的隔壁小区抢走", () => {
+  const place = resolvePlace(
+    {
+      formattedAddress: "上海市普陀区中潭路99弄",
+      addressComponent: { city: "上海市", district: "普陀区" },
+      aois: [{ name: "中远两湾城" }],
+      pois: [],
+    },
+    [
+      { name: "隔壁小区", distance: 30, type: "商务住宅;住宅区;住宅小区" },
+      { name: "中远两湾城(南门)", distance: 80, type: "商务住宅;住宅区;住宅小区" },
+    ],
+  );
+  assert.ok(place);
+  assert.equal(place.precision, "area");
+  assert.equal(place.communityName, "中远两湾城");
+  assert.equal(place.distance, 80);
+});
+
+test("逆地理自带 POI 是商铺/酒店时，不能把店名当小区名回填", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市普陀区中山北路3300号",
+    addressComponent: { city: "上海市", district: "普陀区" },
+    aois: [],
+    pois: [
+      { name: "星巴克(环球港店)", distance: "20", type: "餐饮服务;咖啡厅" },
+      { name: "如家商旅酒店(长风公园店)", distance: "35", type: "住宿服务;宾馆酒店" },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "address");
+  assert.equal(place.communityName, "");
+});
+
+test("逆地理自带 POI 是住宅+购物混合分类时，不当小区名回填", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市浦东新区东门大街260号观海坊美食街",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [],
+    pois: [
+      {
+        name: "观海坊(靓海商场店)",
+        distance: "54",
+        type: "商务住宅;住宅区;住宅小区|购物服务;购物相关场所;购物相关场所",
+      },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "address");
+  assert.equal(place.communityName, "");
+});
+
+test("逆地理自带 POI 是「小区名+门牌」复合名时仍按住宅点采用", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市浦东新区南码头路240弄",
+    addressComponent: { city: "上海市", district: "浦东新区" },
+    aois: [],
+    pois: [
+      { name: "银河小区南码头路240弄", distance: "40", type: "商务住宅;住宅区;住宅小区" },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "nearby");
+  assert.equal(place.communityName, "银河小区南码头路240弄");
+});
+
+test("逆地理自带 POI 混杂时只取住宅点，数字分类编码仍可用", () => {
+  const place = placeFromRegeocode({
+    formattedAddress: "上海市普陀区真如镇街道",
+    addressComponent: { city: "上海市", district: "普陀区" },
+    aois: [],
+    pois: [
+      { name: "全家便利店", distance: "15", type: "购物服务;便民商店" },
+      { name: "金纺苑", distance: "55", type: "120302" },
+      { name: "曹杨花苑南区", distance: "90", type: "商务住宅;住宅区;住宅小区" },
+    ],
+  });
+  assert.ok(place);
+  assert.equal(place.precision, "nearby");
+  assert.equal(place.communityName, "金纺苑");
+  assert.equal(place.distance, null);
+});
+
 test("AOI 缺失但有近距离住宅 POI 时可以兜底", () => {
   const place = resolvePlace({ ...jinfang, aois: [] }, [{ name: "金纺苑", distance: 65 }]);
   assert.ok(place);
