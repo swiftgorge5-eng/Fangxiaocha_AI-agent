@@ -20,5 +20,52 @@ jobs:
       - run: node --test "server/**/*.test.mjs"
       - run: node --test "src/**/*.test.mjs"
       - run: node tools/coords/check.mjs --strict && npm run perf:gate
-      - run: npm run build
-      - run: ls "$ANDROID_HOME"/{platforms,build-tools} && java -version
+      - name: Package and verify Android
+        run: |
+          set -euo pipefail
+          umask 077
+          store=$(mktemp -d)
+          trap 'rm -rf "$store"' EXIT
+          export FXC_STORE="$store/fangxiaocha.p12"
+          export FXC_PASS=$(openssl rand -hex 28)
+          echo "::add-mask::$FXC_PASS"
+          keytool -genkeypair -storetype PKCS12 -keystore "$FXC_STORE" -storepass:env FXC_PASS -alias fangxiaocha -keyalg RSA -keysize 3072 -validity 12000 -dname "CN=Fangxiaocha Android"
+          printf '%s\n' "$FXC_PASS" > "$store/password.txt"
+          cat > "$store/recipient.crt" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEKzCCApOgAwIBAgIUf2Hy4y6v6LsdUvvdHqnpKdwm9dYwDQYJKoZIhvcNAQEL
+          BQAwJTEjMCEGA1UEAwwaRmFuZ3hpYW9jaGEgQW5kcm9pZCBCYWNrdXAwHhcNMjYx
+          MjIzMDUxMjIyWhcNMzYxMjIwMDUxMjIyWjAlMSMwIQYDVQQDDBpGYW5neGlhb2No
+          YSBBbmRyb2lkIEJhY2t1cDCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGB
+          AMeRNLW4lAguAg2aL2w0Dit1MmkdgIsrS3fQ6TdkCC4iCVFlO4OlbhzknVfsMTFJ
+          cpV0s+HQRaEzPzxSYUTFh8IHV9rc+B2Q5Kgs6m1ieTfpGkbYn8Q1G3CnVEAX9eZN
+          9KMHEkAWcaUAn1Ld8N+hdAybQUA+XErd/fun3mo4UBminoTXpzwI3VIM3x7aiIWL
+          YngIRvnLhNCSW3ILg1A5jPWgEk1pZdty+p0hTEelaDUcLjRCVuGFgQPLsVCDPvUj
+          H53Tq9xmnH2SzCQ+TzThSD/JlNOD4tQl0uViQC3Zl8rGpmgZ+mKvTpwHPlYZdLKI
+          DgZRmB72Qx0D8/LXsgs4QFuvOUWKNq7OOlhNBvTAeHQgSC7X6ltMMxzkQ0QBNcYB
+          rq6WUk6hVLJzAaBXfVyGNlgq7nCquMhDfI/OMWtlKUplZ7S2NplzQ4RKuZJFzR2Q
+          71wvinfLXjkqiQMAjk3nll/klcIFK+IStb4Go8brlodCS5vQ42EqEMRP5AmNcelg
+          hQIDAQABo1MwUTAdBgNVHQ4EFgQUGAAq8Ry9Tdb5CsVtkjjGgR2942gwHwYDVR0j
+          BBgwFoAUGAAq8Ry9Tdb5CsVtkjjGgR2942gwDwYDVR0TAQH/BAUwAwEB/zANBgkq
+          hkiG9w0BAQsFAAOCAYEAZpqxQFfw/5ykxnLjTZa+6B89SEe1aKFhXaVEL6TQtYo2
+          BFTACnt5MytDj6t49z2jdNAHJVnw3wCAKTJ67bPIfkl2tuc3fOIB9vjQqMFbzOtO
+          6fclCbU7U3NKn/tM1eLR8BpsqOfTL5NKL9hzuvE8YswkXxGSc1h37jwFNzY7lI81
+          +CfAxFUz2eKDkfhneJRTfrMD4hQizg0ULB8jF1VUbisf2YtRBqznlLxKK+tZNgoo
+          1DInT8OYfpkKPU/jXxiLWQUTOmpc5JtfhJdPnxNRXOYUEr6OTf27ur8mBH2FwOfq
+          +ahAXDtPJzq4q4Nxmx++z2qUoYZThIO3luDs6ELEv6qlU5wYcSUWN02lnzapSMLI
+          VxXMPUvwCUkzg+b8H0N2HRmoB6Pcv5Jql8cN8BJNxmJF4P9tOM3WJRZ+8197488R
+          EsAna8eTVgB34pEq8bqHsjtmkimrnCUtUYyWl3dRL2ZxIyWmrVmB8JjP8j7Bc2kC
+          m2BtlnKqpuAvIcBRT/dE
+          -----END CERTIFICATE-----
+          CERT
+          tar -C "$store" -cf - fangxiaocha.p12 password.txt | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out recovery.cms "$store/recipient.crt"
+          bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-package
+          path: |
+            Fangxiaocha-1.1.0.apk
+            Fangxiaocha-1.1.0.apk.sha256
+            recovery.cms
+          if-no-files-found: error
+          retention-days: 3
