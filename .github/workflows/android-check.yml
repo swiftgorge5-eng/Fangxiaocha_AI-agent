@@ -38,10 +38,21 @@ jobs:
           set -euo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           image='system-images;android-35;google_apis;x86_64'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n verify -k "$image" -d pixel_6
+          ini=$(find "$HOME" -name verify.ini -print -quit)
+          test -f "$ini"
+          export ANDROID_AVD_HOME="$(dirname "$ini")"
+          cat "$ini"
+          emulator -list-avds
           emulator -avd verify -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -memory 3072 > /tmp/emu.log 2>&1 &
           trap 'tail -20 /tmp/emu.log; timeout 8 adb logcat -d -s AndroidRuntime:E chromium:I | tail -35' EXIT
-          timeout 180 adb wait-for-device
+          pid=$!
+          sleep 4
+          kill -0 "$pid"
+          timeout 90 adb wait-for-device
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           trap - EXIT
       - name: Install and start APK
@@ -49,7 +60,7 @@ jobs:
           set -euo pipefail
           adb shell input keyevent 82
           adb shell settings put secure show_ime_with_hard_keyboard 0
-          adb shell dumpsys webviewupdate | head -10
+          adb shell dumpsys webviewupdate | sed -n "1,10p"
           adb install Fangxiaocha-1.1.0.apk
           adb shell am start -W -n com.swiftgorge.fangxiaocha/.MainActivity
       - name: Check home and pinyin search
