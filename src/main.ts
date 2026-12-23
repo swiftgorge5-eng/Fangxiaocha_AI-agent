@@ -20,7 +20,11 @@ import { installSpatialService } from "./app/spatial-service.ts";
 
 installPhotoService();
 installCommunityService();
-installLocationPicker();
+if ("fxcMapPicker" in window && window.fxcMapPicker) {
+  Object.assign(window, { HomeSafeLocationPicker: window.fxcMapPicker });
+} else {
+  installLocationPicker();
+}
 installFuzzySearchService();
 // 空间索引注册服务门面，实际坐标产物在首次进入带位置报告或打开地图时按需懒加载（首屏 0 额外请求）。
 installSpatialService();
