@@ -27,7 +27,7 @@ for js in (root/'assets').glob('*.js'):
 PY
 "$bt/aapt2" compile --dir android/res -o "$out/res.zip"
 "$bt/aapt2" link -I "$platform" --manifest android/AndroidManifest.xml -A "$out/assets" -o "$out/base.apk" "$out/res.zip"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$out/classes" android/MainActivity.java
+javac -encoding UTF-8 --release 8 -classpath "$platform" -d "$out/classes" android/MainActivity.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$bt/d8" --lib "$platform" --min-api 28 --output "$out/dex" "$out/classes.jar"
 (cd "$out/dex" && zip -q -0 "$out/base.apk" classes.dex)
