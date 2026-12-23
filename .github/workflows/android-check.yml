@@ -54,6 +54,7 @@ jobs:
           kill -0 "$pid"
           timeout 90 adb wait-for-device
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           trap - EXIT
       - name: Install and start APK
         run: |
@@ -66,16 +67,18 @@ jobs:
       - name: Check home and pinyin search
         run: |
           trap 'timeout 10 adb logcat -d -s AndroidRuntime:E chromium:I | tail -40' EXIT
-          sleep 7
+          sleep 10
           cat > /tmp/test.py <<'PY'
           import subprocess as sp, re, time, xml.etree.ElementTree as ET
           def adb(*args):
               return sp.check_output(["adb","shell",*map(str,args)])
           def find(label,tap=True):
-              for attempt in range(3):
+              items=[]
+              for attempt in range(4):
                   time.sleep(2)
                   adb("uiautomator","dump","/sdcard/fxc.xml")
-                  root=ET.fromstring(adb("cat","/sdcard/fxc.xml"))
+                  try: root=ET.fromstring(adb("cat","/sdcard/fxc.xml"))
+                  except (ET.ParseError,sp.CalledProcessError): continue
                   items=[]
                   for n in root.iter("node"):
                       s=n.get("text","")+" "+n.get("content-desc","")
@@ -89,7 +92,17 @@ jobs:
               raise SystemExit("Missing: "+label)
           find("查小区")
           find("搜索小区名称或地址")
+          time.sleep(1)
           adb("input","text","zhongyuanliangwancheng")
           find("中远两湾城",False)
+      - name: Capture emulator screen
+        if: always()
+        run: timeout 12 "$ANDROID_HOME/platform-tools/adb" exec-out screencap -p > screen.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen
+          path: screen.png
+          retention-days: 1
           PY
           python3 /tmp/test.py
