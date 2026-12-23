@@ -15,3 +15,11 @@ tools/coords/.work/
 # 知识库外置产物：由 npm run kb:build / prebuild 生成
 public/kb/
 data/kb-communities.json
+
+# Android local signing and build output
+*.jks
+*.keystore
+*.p12
+*.apk
+*.apk.idsig
+*.apk.sha256
