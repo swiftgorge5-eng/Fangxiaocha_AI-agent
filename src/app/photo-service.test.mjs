@@ -20,7 +20,8 @@ test("纯遮挡：详情保留位置和现象，待核实为 0 且没有现场�
   assert.match(report.limitations[0].title, /客厅/);
   assert.match(report.limitations[0].phenomenon, /右侧白色窗帘遮住窗框下沿/);
   assert.equal(report.limitations[0].advice, "");
-  assert.match(report.summary, /其中 0 项需要到现场核实/);
+  assert.match(report.summary, /信息不足.*补充/u);
+  assert.doesNotMatch(report.summary, /0 项/u);
 });
 
 test("可见变色但原因未知：计 1 项并保留核查动作，正面采光照常展示", () => {
@@ -183,7 +184,8 @@ test("装修类两条 unknown：计 0 项待核实，如实进入照片限制", 
   assert.equal(report.observations.length, 0);
   assert.equal(report.limitations.length, 2);
   assert.ok(report.limitations.every((item) => item.type === "unassessable" && item.advice === ""));
-  assert.match(report.summary, /其中 0 项需要到现场核实/u);
+  assert.match(report.summary, /信息不足.*补充/u);
+  assert.doesNotMatch(report.summary, /0 项/u);
 });
 
 test("装修类一条带位置和补漆边界的 present 加一条 unknown：合计 1 项并可指回照片", () => {
@@ -376,4 +378,24 @@ test("照片接口错误：422 保留无关照片序号与错误码，其他状�
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   }
+});
+
+test("未见痕迹仅限画面范围，不以零项或安全评价代替观察", () => {
+  const report = buildReport(photos, result([row("moisture_trace", "absent", ["窗框下沿未见水印"])]));
+  assert.equal(report.visible[0].state, "absent");
+  assert.match(report.visible[0].text, /只代表这张照片/u);
+  assert.match(report.summary, /不能排除/u);
+  assert.doesNotMatch(report.summary, /0 项|优势|低风险/u);
+  assert.equal(report.overallScore, null);
+  assert.equal(verificationObservations(report).length, 0);
+});
+
+test("空白证据不能进入可见事实或核实清单", () => {
+  const report = buildReport(photos, result([
+    row("moisture_trace", "present", [" "]), row("partition_trace", "absent", []),
+  ]));
+  assert.equal(report.status.code, "unassessable");
+  assert.equal(report.limitations.length, 2);
+  assert.equal(report.visible.length + report.observations.length, 0);
+  assert.doesNotMatch(report.summary, /0 项/u);
 });

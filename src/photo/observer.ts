@@ -67,10 +67,11 @@ export function createMultiroomPhotoObserver(
       }
     }
     const photoRooms = normalizePhotoRooms(parsed, photoIds);
+    const result = normalizeObservations(parsed, photoIds, secrets);
     return {
-      ...normalizeObservations(parsed, photoIds, secrets),
+      ...result,
       photoRooms,
-      crossRoomObservations: normalizeCrossRoomObservations(parsed, photoIds, photoRooms, secrets),
+      crossRoomObservations: normalizeCrossRoomObservations(parsed, photoIds, photoRooms, secrets, result.observations),
     };
   });
 }

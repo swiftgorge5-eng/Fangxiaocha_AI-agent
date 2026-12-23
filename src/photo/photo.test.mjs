@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRequest, extractText, parseJsonObject } from "./providers.ts";
-import { normalizeObservations } from "./validate.ts";
+import { normalizeObservations, SAFE_UNKNOWN_REASON } from "./validate.ts";
 import { createMultiroomPhotoObserver, createPhotoObserver } from "./observer.ts";
 import { buildPrompt } from "./prompt.ts";
 import { validatePhotos } from "../core/report-validation.ts";
@@ -453,6 +453,10 @@ test("多图观察器：顶层与嵌套标签冲突时安全降级 unknown，一
 
 test("多图观察器：跨房间照片引用逆序返回时，各自现象仍对应正确照片", async () => {
   const result = await runMultiroom({
+    observations: [
+      { photoId: "p1", category: "renovation_trace", state: "absent", evidence: ["客厅门框表面光滑，颜色均匀"] },
+      { photoId: "p2", category: "renovation_trace", state: "present", evidence: ["厨房门框下沿有掉漆，露出浅色底材"] },
+    ],
     photoRooms: [
       { photoId: "p2", room: "kitchen" },
       { photoId: "p1", room: "living_room" },
@@ -531,4 +535,62 @@ test("多图观察器：两张照片都属于同一已知空间时不算跨房�
     ],
   });
   assert.deepEqual(result.crossRoomObservations, []);
+});
+
+test("看不清整张图时不保留虚构轮廓，也不借用其他图的证据", async () => {
+  const result = await runMultiroom({
+    observations: [
+      { photoId: "p1", category: "moisture_trace", state: "unknown", evidence: ["画面纯黑，隐约可见横条轮廓"] },
+      { photoId: "p1", category: "daylight_cue", state: "present", evidence: ["左侧窗边明亮"] },
+      { photoId: "p2", category: "daylight_cue", state: "present", evidence: ["右侧窗边较亮"] },
+    ],
+    photoRooms: [{ photoId: "p1", room: "bedroom" }, { photoId: "p2", room: "kitchen" }],
+    crossRoomObservations: [{
+      evidence: [{ photoId: "p1", phenomenon: "左侧窗边明亮" }, { photoId: "p2", phenomenon: "右侧窗边较亮" }],
+      verification: "对照窗边。",
+    }],
+  });
+  const dark = result.observations.filter(row => row.photoId === "p1");
+  assert.equal(dark.length, 4);
+  for (const row of dark) {
+    assert.equal(row.state, "unknown");
+    assert.deepEqual(row.evidence, [SAFE_UNKNOWN_REASON]);
+  }
+  assert.deepEqual(result.crossRoomObservations, []);
+  assert.ok(result.observations.some(row => row.photoId === "p2" && row.state === "present"));
+});
+
+test("越界判断逐条丢弃，仅有推断则降级，保留可见构件与局部遮挡", () => {
+  const result = normalizeObservations({ observations: [
+    { photoId: "p1", category: "daylight_cue", state: "present", evidence: ["通风效率一般", "窗边上方可见通风口"] },
+    { photoId: "p1", category: "moisture_trace", state: "absent", evidence: ["房屋无风险，可以放心入住"] },
+    { photoId: "p1", category: "partition_trace", state: "unknown", evidence: ["纯黑色柜门遮住墙角"] },
+  ] }, ["p1"]);
+  const find = category => result.observations.find(row => row.category === category);
+  assert.deepEqual(find("daylight_cue").evidence, ["窗边上方可见通风口"]);
+  assert.equal(find("moisture_trace").state, "unknown");
+  assert.deepEqual(find("partition_trace").evidence, ["纯黑色柜门遮住墙角"]);
+});
+
+test("同图单独、混合、逆序输入保持四类观察一致；冲突结论不能靠顺序裁决", async () => {
+  const a = { photoId: "p1", category: "moisture_trace", state: "present", evidence: ["窗框下沿可见浅褐色斑迹"] };
+  const b = { ...a, photoId: "p2", state: "absent", evidence: ["门框下沿未见变色"] };
+  const single = await runMultiroom({ observations: [a] }, [photos[0]]);
+  for (const batch of [photos, [...photos].reverse()]) {
+    const mixed = await runMultiroom({
+      observations: [b, a],
+      photoRooms: [{ photoId: "p1", room: "bedroom" }, { photoId: "p2", room: "kitchen" }],
+      crossRoomObservations: [{
+        evidence: [{ photoId: "p1", phenomenon: b.evidence[0] }, { photoId: "p2", phenomenon: a.evidence[0] }],
+        verification: "现场对照。",
+      }],
+    }, batch);
+    assert.deepEqual(mixed.observations.filter(row => row.photoId === "p1"), single.observations);
+    assert.deepEqual(mixed.crossRoomObservations, []);
+  }
+  const conflict = { ...b, photoId: "p1" };
+  for (const observations of [[a, conflict, a], [conflict, a]]) {
+    const normalized = normalizeObservations({ observations }, ["p1"]);
+    assert.ok(normalized.observations.every(row => row.state === "unknown"));
+  }
 });
