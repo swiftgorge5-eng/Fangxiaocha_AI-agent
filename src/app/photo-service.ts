@@ -357,7 +357,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
       category: row.category, state: row.evidence.some(item => item.trim()) ? row.state : "unknown",
     };
 
-    if (row.state === "present") {
+    if (meta.state === "present") {
       // 采光项即使“可见”也不是风险，只作为可见事实记录。
       if (row.category === "daylight_cue") {
         visible.push({ ...meta, title: `${where} · ${copy.label}`, text: evidence, photoIndex });
@@ -376,7 +376,7 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
       continue;
     }
 
-    if (row.state === "absent") {
+    if (meta.state === "absent") {
       visible.push({
         ...meta,
         title: `${where} · 未见${copy.label}`,
@@ -400,9 +400,14 @@ export function buildReport(photos: ServicePhoto[], result: PhotoObservationWith
 
   const pendingCount = verificationObservations({ observations }).length;
   const status = buildStatus(photos, observations, visible, limitations, resolvedRooms);
-  const summary = photos.length
-    ? `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。风险指数未做校准，因此不给出数字分数。`
-    : "本次没有可分析的照片。";
+  let summary = "本次没有可分析的照片。";
+  if (status?.level === "warning") {
+    summary = "照片信息不足，无法判断房屋状况。请补充清晰的全景和重点部位近照。";
+  } else if (pendingCount > 0) {
+    summary = `已记录 ${photos.length} 张照片的可见现象，其中 ${pendingCount} 项需要到现场核实。`;
+  } else if (photos.length) {
+    summary = "仅记录拍到的部位。照片中未见异常也不能排除房屋隐患，请现场核实。";
+  }
 
   return {
     observations,

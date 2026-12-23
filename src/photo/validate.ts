@@ -25,6 +25,15 @@ const FALLBACK_REASON = "照片中看不到足以判断这一项的画面";
 
 export const SAFE_UNKNOWN_REASON = FALLBACK_REASON;
 
+// 无法辨认的整图只保留固定限制，避免同时输出臆造轮廓。局部暗处、黑色家具不触发。
+const UNREADABLE = /^(?:整张照片无法辨认|(?:整张照片|整幅画面|全图|画面|照片|图片|图像)?(?:整体|几乎|完全)?(?:呈现|呈|为|是|一片)?(?:纯黑|纯白|全黑|全白|漆黑一片|全黑一片)(?:色)?(?:画面|照片|图片|图)?(?:[，。；、, ]|$))/u;
+// 仅拦截常见越界断言。保留“通风口可见”等真实构件描述。
+const UNSUPPORTED = [
+  /(?:通风|隔音)(?:效率|效果|条件|性能)?(?:很|较|非常|比较)?(?:好|差|良好|一般|优越|不佳|不足|顺畅)|空气流通(?:尚可|好|差|良好)/u,
+  /(?:无|没有)(?:任何)?(?:安全隐患|风险|异味)|放心入住|适合入住|风险(?:很低|较低)/u,
+  /全天采光(?:充足|良好)|(?:确认|确定|正在)渗[漏水]|设备(?:运行)?(?:正常|状态良好)/u,
+];
+
 function clean(value: unknown, secrets: readonly string[]): string {
   if (typeof value !== "string") return "";
   let text = value.replace(CONTROL, " ").replace(/\s+/gu, " ").trim();
@@ -32,7 +41,7 @@ function clean(value: unknown, secrets: readonly string[]): string {
     if (secret && secret.length >= 8 && text.includes(secret)) return "";
   }
   if (!text) return "";
-  if (FORBIDDEN.test(text)) return "";
+  if (FORBIDDEN.test(text) || UNSUPPORTED.some(pattern => pattern.test(text))) return "";
   if (UNSAFE.test(text)) return "";
   if (text.length > MAX_REASON_LENGTH) text = text.slice(0, MAX_REASON_LENGTH);
   return text;
@@ -110,18 +119,26 @@ export interface MultiroomPhotoResult extends PhotoObservationResult {
 
 /**
  * 跨房间对照只保留有依据的条目：至少两张本次提交的不同照片、各自写明可见现象，
- * 且这些照片对应两个及以上明确的已知空间。同一张图重复引用或未知空间不计入。
+ * 逐字引用本图已通过校验的证据。任一引用失效、重复或空间不明确，整条对照作废。
  */
 export function normalizeCrossRoomObservations(
   parsed: unknown,
   photoIds: readonly string[],
   photoRooms: readonly PhotoRoom[],
   secrets: readonly string[] = [],
+  observations: readonly PhotoObservation[] = normalizeObservations(parsed, photoIds, secrets).observations,
 ): CrossRoomObservation[] {
   const root = asRecord(parsed);
   const allowed = new Set(photoIds);
   const roomsById = new Map(photoRooms.map((row) => [row.photoId, row.room]));
   const list: CrossRoomObservation[] = [];
+  const facts = new Map<string, Set<string>>();
+  for (const row of observations) {
+    if (row.state === "unknown") continue;
+    const bucket = facts.get(row.photoId) ?? new Set<string>();
+    for (const reason of row.evidence) bucket.add(reason);
+    facts.set(row.photoId, bucket);
+  }
 
   for (const row of Array.isArray(root?.crossRoomObservations) ? root.crossRoomObservations : []) {
     const record = asRecord(row);
@@ -135,14 +152,14 @@ export function normalizeCrossRoomObservations(
       const item = asRecord(entry);
       if (!item || typeof item.photoId !== "string" || !allowed.has(item.photoId) || evidence.has(item.photoId)) continue;
       const phenomenon = clean(item.phenomenon, secrets);
-      if (!phenomenon) continue;
+      if (!phenomenon || !facts.get(item.photoId)?.has(phenomenon)) continue;
       evidence.set(item.photoId, { photoId: item.photoId, phenomenon });
       const room = roomsById.get(item.photoId);
       if (room && room !== "unknown") rooms.add(room);
     }
 
     // 两个不同的已知空间意味着至少两张不同照片，单图自比不成立。
-    if (evidence.size >= 2 && rooms.size >= 2) {
+    if (evidence.size >= 2 && evidence.size === record.evidence.length && rooms.size === evidence.size) {
       list.push({ evidence: [...evidence.values()], verification });
     }
   }
@@ -162,6 +179,8 @@ export function normalizeObservations(
   const root = asRecord(parsed);
   const rawRows = Array.isArray(root?.observations) ? root.observations : [];
   const allowed = new Set(photos);
+  const unreadable = new Set<string>();
+  const conflicts = new Set<string>();
   const collected = new Map<string, { state: State; reasons: string[] }>();
 
   for (const row of rawRows) {
@@ -175,27 +194,29 @@ export function normalizeObservations(
     const reasons = (Array.isArray(record.evidence) ? record.evidence : [])
       .map((value) => clean(value, secrets))
       .filter(Boolean);
-    const unique = [...new Set(reasons)].slice(0, MAX_REASONS);
+    if (reasons.some(reason => UNREADABLE.test(reason))) unreadable.add(photoId);
+    if (!reasons.length || conflicts.has(key)) continue;
 
-    // 同一 photoId+category 出现多次时以先到的非 unknown 结论为准。
+    // 同一类别的相反断言不能靠返回顺序裁决。无证据的空行也不能覆盖有效观察。
     const previous = collected.get(key);
-    if (previous && previous.state !== "unknown" && record.state === "unknown") continue;
+    if (previous && previous.state !== record.state) {
+      if (record.state === "unknown") continue;
+      if (previous.state !== "unknown") {
+        conflicts.add(key);
+        collected.delete(key);
+        continue;
+      }
+    }
+    const prior = previous?.state === record.state ? previous.reasons : [];
+    const unique = [...new Set([...prior, ...reasons])].sort().slice(0, MAX_REASONS);
     collected.set(key, { state: record.state, reasons: unique });
   }
 
   const observations: PhotoObservation[] = [];
   for (const photoId of photos) {
     for (const category of OBSERVATION_CATEGORIES) {
-      const hit = collected.get(`${photoId}:${category}`);
-      let state: State = hit?.state ?? "unknown";
-      let reasons = hit?.reasons ?? [];
-      // 没给理由的非 unknown 结论不可采信；整个类别降级，避免"下了结论却说不清依据"。
-      if (state !== "unknown" && reasons.length === 0) {
-        state = "unknown";
-        reasons = [];
-      }
-      if (state === "unknown" && reasons.length === 0) reasons = [FALLBACK_REASON];
-      observations.push({ photoId, category, state, evidence: [...new Set(reasons)].sort() });
+      const hit = unreadable.has(photoId) ? undefined : collected.get(`${photoId}:${category}`);
+      observations.push({ photoId, category, state: hit?.state ?? "unknown", evidence: hit?.reasons ?? [FALLBACK_REASON] });
     }
   }
 

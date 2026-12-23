@@ -258,6 +258,8 @@ test("响应归一化：缺失类别补 unknown、空间标签冲突/非法降�
       secondCalls += 1;
       return okUpstream({
         observations: [
+          { photoId: "p1", category: "renovation_trace", state: "absent", evidence: ["客厅门框表面光滑，颜色均匀"] },
+          { photoId: "p2", category: "renovation_trace", state: "present", evidence: ["厨房门框下沿有掉漆，露出浅色底材"] },
           { photoId: "p1", category: "moisture_trace", state: "present", evidence: ["窗台下缘有浅褐色水渍"] },
         ],
         photoRooms: [

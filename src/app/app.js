@@ -814,20 +814,20 @@ const paIcon=(name,cls='')=>paGlyphs[name]?`<svg class="${cls}" viewBox="0 0 24 
 const paScore=value=>Number.isFinite(value)&&value>=0&&value<=100?value:null;
 
 const paSampleRooms=[
- {name:'客厅',score:84,thumb:'living',asset:'livingFull',summary:'空间开阔明亮，布局合理，整体状态良好。',detail:'整体表现良好，采光充足、整洁度高，空间舒适且维护状态较好。',
+ {name:'客厅',score:84,thumb:'living',asset:'livingFull',summary:'窗边较亮，沙发遮住部分墙脚。',detail:'窗边与沙发之间有通道，墙脚被家具遮挡。',
   metrics:[["sun","日间采光",93],["sparkle","可见整洁度",86],["cube","布局便利度",84],["shield","可见维护状态",73]],
-  features:['采光通透，日间自然光充足','空间布局规整，动线顺畅','整体干净整洁，风格简约温馨'],
-  preview:['面积适中，采光良好，动线顺畅，功能齐全。','墙面局部有轻微使用痕迹，建议复核是否需要翻新。','采光通风佳，视野开阔，空间利用率高。'],
-  risks:[['drop','潜在渗水风险','窗户周边未见明显渗水，但建议关注雨季的密封与防水情况。','现场查看窗框接缝与窗台是否有水印或起皮。'],['wind','通风效率一般','以自然通风为主，空气流通尚可，若对通风要求较高可考虑加强换气或配置新风。','现场打开窗户，观察是否能形成对流。']],
-  highlights:[['sun','采光条件优越','大面积窗户，光线充足，空间更明亮通透。'],['sofa','使用舒适度高','面积适中，布局合理，适合家庭日常起居与会客。'],['leaf','居住氛围温馨','色调柔和、搭配简约，整体氛围舒适宜居。']]},
- {name:'卧室',score:83,asset:'bed',summary:'采光充足，空间规整，居住舒适。',metrics:[["sun","采光",89],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",83]],features:['布局规整','光线柔和','地面整洁'],risks:[['drop','窗框待核实','可现场查看窗框密封和窗台状态。','查看窗边有没有水印。']],highlights:[['sun','自然采光','窗边采光开阔。']]},
- {name:'厨房',score:80,thumb:'kitchen',asset:'kitchenFull',summary:'功能完整，台面整洁，需关注橱柜五金使用状况。',detail:'功能完整，台面整洁，动线顺畅，但收纳空间略有不足，整体使用良好。',
+  features:['拍摄时窗边较亮','沙发与电视柜相对','茶几周围留有空地'],
+  preview:['画面可见沙发、茶几和窗户。','墙面局部有轻微使用痕迹，建议复核是否需要翻新。','窗外视野及开窗后的通风需现场确认。'],
+  risks:[['drop','窗框接缝待核实','照片无法确认雨天窗框的密封情况。','现场查看窗框接缝与窗台是否有水印或起皮。'],['wind','开窗通风待核实','照片可见窗户，无法判断开窗后的空气流动。','现场打开窗户，观察是否能形成对流。']],
+  highlights:[['sun','窗边亮度','拍摄时靠窗区域较亮。'],['sofa','家具布局','沙发与电视柜相对，茶几居中。'],['leaf','墙面颜色','可见墙面以浅色为主。']]},
+ {name:'卧室',score:83,asset:'bed',summary:'靠窗位置较亮，床侧通道宽度待量。',metrics:[["sun","采光",89],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",83]],features:['布局规整','光线柔和','地面整洁'],risks:[['drop','窗框待核实','可现场查看窗框密封和窗台状态。','查看窗边有没有水印。']],highlights:[['sun','自然采光','拍摄时窗边较亮。']]},
+ {name:'厨房',score:80,thumb:'kitchen',asset:'kitchenFull',summary:'台面与柜门可见，五金使用情况待核实。',detail:'转角台面与橱柜外观可见，无法判断柜内状态和设备运行情况。',
   metrics:[["sparkle","整洁度",82],["layers","功能完整性",83],["shield","维护状态",75],["like","使用便利度",80]],
-  features:['功能分区合理','台面整洁干净','设备状态良好','采光通风较好'],
-  risks:[['drop','油烟排放风险','未见清晰的油烟机工作状态，建议确认排烟效果及清洁维护情况。','现场开启油烟机并确认排烟。'],['boxes','收纳空间不足','吊柜与地柜容量一般，如烹饪频率较高，可能存在收纳压力。','打开柜门，确认内部容量、五金与受潮情况。']],
-  highlights:[['sun','采光通风良好','靠窗设计，自然采光充足，通风条件较好，有助于保持空气清新。'],['grid','功能配置齐全','配备灶台、油烟机、洗槽及充足台面，满足日常烹饪需求。'],['leaf','动线高效顺畅','操作区、清洗区与备餐区衔接自然，使用流畅便捷。']]},
+  features:['可见水槽与灶台','可见橱柜和台面'],
+  risks:[['drop','排烟效果待核实','未见清晰的油烟机工作状态，建议确认排烟效果及清洁维护情况。','现场开启油烟机并确认排烟。'],['boxes','收纳空间待核实','照片无法确认柜内可用空间。','打开柜门，确认内部容量、五金与受潮情况。']],
+  highlights:[['sun','窗边台面','照片中可见靠窗的台面。'],['grid','厨房设施','可见灶台、油烟机、水槽及台面。'],['leaf','台面布局','转角台面连接操作区与清洗区。']]},
  {name:'卫生间',score:78,asset:'bath',summary:'干湿分离，整体整洁，建议复核防水及排水情况。',metrics:[["sparkle","整洁度",85],["layers","功能完整性",80],["shield","维护状态",69],["like","使用便利度",78]],features:['干湿分离','台面整洁'],risks:[['drop','排水待核实','照片无法验证防水和排水速度。','现场放水检查地漏及积水情况。']],highlights:[['grid','功能分区清楚','洗漱区与淋浴区分隔。']]},
- {name:'阳台',score:85,asset:'balcony',summary:'采光通风良好，可满足日常晾晒与收纳。',metrics:[["sun","采光",95],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",85]],features:['视野开阔','晾晒空间充足'],risks:[['shield','护栏待核实','可现场确认护栏固定情况。','查看固定点有无明显松动或锈蚀。']],highlights:[['wind','通风开阔','阳台与室外连通。']]}
+ {name:'阳台',score:85,asset:'balcony',summary:'阳台外侧护栏可见，晾晒空间待量。',metrics:[["sun","采光",95],["sparkle","整洁度",85],["shield","维护状态",75],["cube","空间舒适度",85]],features:['视野开阔','可见阳台地面'],risks:[['shield','护栏待核实','可现场确认护栏固定情况。','查看固定点有无明显松动或锈蚀。']],highlights:[['wind','阳台外侧','阳台与室外连通。']]}
 ];
 const paRoute={id:null,view:'overview',room:0,scroll:0};
 const paVisitChecks=new Map();
@@ -842,7 +842,7 @@ function paSamplePhotos(rooms){
 function paModel(report){
  if(report.demo){
   const rooms=paRoomsForSample(report);
-  if(rooms.length===paSampleRooms.length)return {rooms,score:report.homeExample?.score??82,summary:'整体房屋采光充足、通风良好，空间整洁有序，功能布局较为完善，居住舒适度较高；但在细节上仍有少量需要关注的事项，如局部墙面痕迹、部分设施的维护状况等，建议进一步核实确认。',counts:report.homeExample?[report.homeExample.risks,4,report.homeExample.pending]:[2,4,1]};
+  if(rooms.length===paSampleRooms.length)return {rooms,score:report.homeExample?.score??82,summary:'照片可见客厅窗边、厨房台面等局部情况。通风、排水及设施运行情况需现场核实。',counts:report.homeExample?[report.homeExample.risks,4,report.homeExample.pending]:[2,4,1]};
   const score=rooms.length?Math.round(rooms.reduce((sum,room)=>sum+room.score,0)/rooms.length):null;
   return {rooms,score,summary:rooms.map(room=>room.name).join('、')+'的照片分析示例。',counts:[0,rooms.reduce((sum,room)=>sum+room.highlights.length,0),rooms.reduce((sum,room)=>sum+room.risks.length,0)]};
  }
@@ -868,7 +868,7 @@ function paModel(report){
  visible.forEach(item=>{
   const room=roomFor(names[item.photoIndex]||'未分类');
   room.features.push(item.title||'照片可见信息');
-  room.highlights.push(['check',item.title||'照片可见信息',item.text||'']);
+  room.highlights.push(['eye',item.title||'照片可见信息',item.text||'']);
  });
  for(const room of rooms.values())room.summary=room.risks[0]?.[1]||room.limits[0]?.[1]||room.features[0]||'查看照片及该空间的分析详情。';
  return {rooms:[...rooms.values()],score:paScore(report.overallScore),summary:report.summary||'查看照片线索与各空间分析。',counts:[findings.filter(item=>item.type==='risk').length,visible.length,verificationObservations(report).length]};
@@ -1031,16 +1031,16 @@ function paBar(score,extra=''){
  return `<span class="pa-bar ${extra}" role="meter" aria-valuenow="${score}" aria-valuemin="0" aria-valuemax="100" aria-label="评分"><span style="--score:${score}%"></span></span>`;
 }
 
-function paFindings(advantages,risks,checklist='',limitations=[]){
+function paFindings(visibleItems,risks,checklist='',limitations=[]){
  const e=escapeHtml;
  function row(item,kind,extras=''){
   if(!item)return '';
   const verification=kind==='verification';
-  const label=verification?'待核实':kind==='limitation'?'照片限制':'优势';
+  const label=verification?'待核实':kind==='limitation'?'照片限制':'图中可见';
   const text=`<strong>${e(item[0])}</strong>${item[1]?`<p>${e(item[1])}</p>`:''}`;
-  return `<div class="pa-finding${verification?' is-risk':''}"><span class="pa-finding-tag">${paIcon(verification?'alert':kind==='limitation'?'info':'check')}${label}</span><div class="pa-finding-content">${extras?`<details><summary>${text}</summary>${extras}</details>`:text}</div></div>`;
+  return `<div class="pa-finding${verification?' is-risk':''}"><span class="pa-finding-tag">${paIcon(verification?'alert':kind==='limitation'?'info':'eye')}${label}</span><div class="pa-finding-content">${extras?`<details><summary>${text}</summary>${extras}</details>`:text}</div></div>`;
  }
- return advantages.length||risks.length||limitations.length?`<section class="pa-report-section"><h2 class="pa-section-title">优势与风险</h2><div class="pa-findings">${advantages.map(item=>row(item,'advantage')).join('')}${risks.map((item,index)=>row(item,'verification',index===0?checklist:'')).join('')}${limitations.map(item=>row(item,'limitation')).join('')}</div></section>`:'';
+ return visibleItems.length||risks.length||limitations.length?`<section class="pa-report-section"><h2 class="pa-section-title">照片观察与待核实事项</h2><div class="pa-findings">${visibleItems.map(item=>row(item,'visible')).join('')}${risks.map((item,index)=>row(item,'verification',index===0?checklist:'')).join('')}${limitations.map(item=>row(item,'limitation')).join('')}</div></section>`:'';
 }
 
 /**
@@ -1140,11 +1140,11 @@ function paOverview(report,model){
  const e=escapeHtml,rooms=model.rooms,photos=paGalleryPhotos(report,rooms);
  const fullExample=report.demo&&rooms.length===paSampleRooms.length;
  const evaluation=fullExample?paReferenceWholeCopy:[model.summary];
- const firstAdvantage=rooms.find(room=>room.highlights.length)?.highlights[0];
+ const firstVisible=rooms.find(room=>room.highlights.length)?.highlights[0];
  const firstRisk=rooms.find(room=>room.risks.length)?.risks[0];
  const firstLimit=rooms.find(room=>room.limits.length)?.limits[0];
  const findings=paFindings(
-  fullExample?[['主要活动区日间光线较好','客厅窗边及起居区较亮，卧室靠窗位置也有自然光。']]:firstAdvantage?[firstAdvantage.slice(1)]:[],
+  fullExample?[['拍摄时窗边较亮','客厅窗边及起居区较亮，卧室靠窗位置也有自然光。']]:firstVisible?[firstVisible.slice(1)]:[],
   fullExample?[['优先核实遮挡处与用水部位','看窗边和墙脚有无水印，查看水槽下柜并试放水检查地漏。']]:firstRisk?[[firstRisk[1],firstRisk[3]||firstRisk[2]]]:[],
   paVisitCard(report,rooms),
   firstLimit?[[firstLimit[1],firstLimit[2]]]:[]
@@ -1157,8 +1157,8 @@ function paOverview(report,model){
  const stored=state.records.find(r=>r.id===report.id)||report;
  const tabs=`<div class="report-tabs" role="group" aria-label="报告内容">${[['visible','照片观察'],['history','历史线索'],['check','看房清单']].map(([key,title])=>`<button data-action="pa-section" data-section="${key}" aria-pressed="${section===key}">${title}</button>`).join('')}</div>`;
  const historyBlock=`${spatialSection(report,true)}<section class="empty-card"><h3>${report.communityLabel?e(report.communityLabel):'尚未关联小区资料'}</h3><p>照片报告不代替历史资料检索。${report.communityLabel?'可继续查询关联小区。':'添加小区名称后可另行查询。'}</p><button class="btn" data-action="report-query">查询小区</button></section>`;
- const content=section==='visible'?`${findings}${paCrossRoom(report)}<section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看空间</h2></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>`:section==='check'?`<section class="pa-report-section"><h2 class="pa-section-title">看房清单</h2>${paVisitCard(report,rooms)||'<p class="pa-no-items">暂无具体核实建议，请结合现场情况补充。</p>'}</section>`:historyBlock;
- return `<div class="unified-report"><section class="report-cover ${photos.length===1?'single-photo':''}">${paGallery(photos,false)}<span class="photo-label">${report.demo?'Sample Report':'Photo Report'}</span><button class="circle report-favorite ${stored.favorite?'saved':''}" data-favorite="${e(report.id)}" aria-label="${stored.favorite?'取消收藏':'收藏报告'}">${icon('heart')}</button></section><div class="report-title-line"><span lang="en">PHOTO REPORT</span><span>${report.demo?'预设示例':'照片观察'}</span></div><h2 class="report-name">${e(report.title||'照片分析报告')}</h2><p class="report-meta">${rooms.length} 个空间 · ${photos.length} 个照片视角</p>${photoLocationCard(report)}<div class="report-summary"><span>${icon('eye')}</span><div><strong>照片观察与待核实事项</strong><p>${report.demo?'示例资料，不代表真实房源。':report.status?.level==='warning'?'本次照片未能整理出可核实的观察，请查看下方提示。':'依据可见细节整理，现场情况仍需核实。'}</p></div></div>${chatEntry(report.demo)}${reportNoticeMarkup(report)}${tabs}<div class="report-content">${content}</div><div class="report-actions"><button class="btn" data-action="download">${icon('download')} 导出报告</button><button class="btn secondary" data-action="print">打印</button></div><p class="footer-note">${report.demo?'预设示例 · 非真实照片分析。<br>':''}照片不能证明空气质量、产权或合同真实性。</p></div>`;
+ const content=section==='visible'?`${findings}${paCrossRoom(report)}<section class="pa-report-section pa-spaces"><div class="pa-title-row"><h2 class="pa-section-title">查看空间</h2></div>${rows?`<div class="pa-rooms-list">${rows}</div>`:'<p class="pa-no-items">暂无可分组的空间资料。</p>'}</section>`:section==='check'?`<section class="pa-report-section"><h2 class="pa-section-title">看房清单</h2>${paVisitCard(report,rooms)||'<p class="pa-no-items">暂无具体核实建议，请补充清晰照片并到现场核实。</p>'}</section>`:historyBlock;
+ return `<div class="unified-report"><section class="report-cover ${photos.length===1?'single-photo':''}">${paGallery(photos,false)}<span class="photo-label">${report.demo?'Sample Report':'Photo Report'}</span><button class="circle report-favorite ${stored.favorite?'saved':''}" data-favorite="${e(report.id)}" aria-label="${stored.favorite?'取消收藏':'收藏报告'}">${icon('heart')}</button></section><div class="report-title-line"><span lang="en">PHOTO REPORT</span><span>${report.demo?'预设示例':'照片观察'}</span></div><h2 class="report-name">${e(report.title||'照片分析报告')}</h2><p class="report-meta">${rooms.length} 个空间 · ${photos.length} 个照片视角</p>${photoLocationCard(report)}<div class="report-summary"><span>${icon('eye')}</span><div><strong>照片观察与待核实事项</strong><p>${report.demo?'示例资料，不代表真实房源。':report.status?.level==='warning'?'照片信息不足，请补充清晰的全景和重点部位近照。':'观察仅限拍到的部位，未见异常不能排除其他风险。'}</p></div></div>${chatEntry(report.demo)}${reportNoticeMarkup(report)}${tabs}<div class="report-content">${content}</div><div class="report-actions"><button class="btn" data-action="download">${icon('download')} 导出报告</button><button class="btn secondary" data-action="print">打印</button></div><p class="footer-note">${report.demo?'预设示例 · 非真实照片分析。<br>':''}照片不能证明空气质量、产权或合同真实性。</p></div>`;
 }
 
 function paRoomDetail(report,room,rooms){
@@ -1168,7 +1168,7 @@ function paRoomDetail(report,room,rooms){
  const metrics=room.metrics.map(([,label,value,max])=>[label,max===10&&Number.isFinite(Number(value))?Math.round(Number(value)*10):value]);
  const rows=metrics.map(([label,value])=>`<div class="pa-metric"><span>${e(label)}</span>${Number.isFinite(value)?paBar(value)+`<b>${value}</b>`:`<b class="pa-qualitative">${e(value)}</b>`}</div>`).join('');
  const findings=paFindings(
-  living?[['窗边自然光充足','大窗与浅色墙面让起居区显得明亮，白天看房时可留意远离窗户的位置。']]:room.highlights.map(item=>item.slice(1)),
+  living?[['窗边亮度','大窗与浅色墙面让起居区显得明亮，白天看房时可留意远离窗户的位置。']]:room.highlights.map(item=>item.slice(1)),
   living?[['窗边与沙发后墙脚','到现场查看窗框接缝和窗台有无水印，再看沙发后墙脚有无起皮或返潮痕迹。']]:room.risks.map(([,title,description,advice])=>[title,[description,advice].filter(Boolean).join(' ')]),
   '',
   room.limits.map(([,title,description,limitation])=>[title,[description,limitation].filter(Boolean).join(' ')])
@@ -1279,7 +1279,7 @@ function scorePanel(report,photoCount,issueCount){
   <div class="pr-score-heading"><h2>风险指数</h2><span>${label}</span></div>
   <div class="pr-gauge"><svg viewBox="0 0 224 122" aria-hidden="true"><path class="pr-track" d="${arc}" pathLength="100"/>${score>0?`<path class="pr-fill" d="${arc}" pathLength="100" stroke-dasharray="${score} 100"/>`:''}</svg><div class="pr-number${number.length>6?' pr-long-score':''}">${number}<small>/ 100</small></div></div>
   <div class="pr-legend" aria-label="风险指数分档">${ranges.map(([key,text])=>`<span${key===tier?' class="pr-legend-active"':''}><i></i>${text}</span>`).join('')}</div>
-  <div class="pr-score-meta"><span>已分析 ${photoCount} 张照片</span><span>${issueCount} 项待核实</span></div>
+  <div class="pr-score-meta"><span>已分析 ${photoCount} 张照片</span>${issueCount?`<span>${issueCount} 项待核实</span>`:''}</div>
  </section>`;
 }
 
@@ -1344,8 +1344,8 @@ function photoReport(report){
   ${photoLocationCard(report)}
   ${spatialSection(report)}
   ${!report.demo&&report.summary?`<p class="pr-phenomenon">${escapeHtml(report.summary)}</p>`:''}
-  <div class="pr-section-title"><h2>现场核实清单</h2><span>${observations.length} 项</span></div>
-  ${observations.length?observations.map((observation,index)=>photoIssue(report,observation,index,photos)).join(''):`<p class="pr-empty">${report.status?.level==='warning'?'本次照片未识别到可到现场核实的明确事项，原因见上方提示。':'本次照片未识别到明确待核实项。'}</p>`}
+  <div class="pr-section-title"><h2>现场核实清单</h2>${observations.length?`<span>${observations.length} 项</span>`:''}</div>
+  ${observations.length?observations.map((observation,index)=>photoIssue(report,observation,index,photos)).join(''):`<p class="pr-empty">${report.status?.level==='warning'?'本次照片未识别到可到现场核实的明确事项，原因见上方提示。':'当前照片未显示明确线索，仍需现场核实。'}</p>`}
   ${limitations.length?`<div class="pr-section-title"><h2>照片限制</h2><span>${limitations.length} 项</span></div>${limitations.map(row=>photoLimitation(row,photos)).join('')}`:''}
   ${otherPhotos.length?`<details class="pr-other"><summary><span>其他分析照片 <small>${otherPhotos.length} 张</small></span>${communityChevron}</summary><div class="pr-gallery">${otherPhotos.join('')}</div></details>`:''}
   ${visible.length?`<details class="pr-other"><summary><span>照片中可见 <small>${visible.length} 项</small></span>${communityChevron}</summary>${visible.map((item,index)=>`<div data-xc="xc-visible-${index}"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.text)}</p></div>`).join('')}</details>`:''}
