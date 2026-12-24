@@ -210,7 +210,7 @@ test("R2 regression: R03 520-char whitespace+newline blank rejected, excluded fr
     return Response.json(payload(content));
   }});
   const session=createSessions(createClient(async(url,init)=>handler(new Request("http://localhost"+url,init))));
-  assert.equal(await session.submit(session.prepare("那我看房的时候应该重点检查什么？")),"upstream");
+  assert.equal(await session.submit(session.prepare("那我看房的时候应该重点检查什么？")),"completion");
   assert.deepEqual(diagnostics,["invalid"]);
   assert.deepEqual(session.prepare("如果房子临街但是有双层玻璃呢？").body.history,[]);
   assert.equal(await session.submit(session.prepareRetry()),"model");
@@ -259,7 +259,7 @@ test("R2 regression: G1 six-turn replay keeps history isolated, role-tagged, and
   const session=createSessions(createClient(async(url,init)=>handler(new Request("http://localhost"+url,init))));
   const outcomes=[];
   for(const [q] of script) outcomes.push(await session.submit(session.prepare(q)));
-  assert.deepEqual(outcomes,["model","model","upstream","model","model","model"]);
+  assert.deepEqual(outcomes,["model","model","completion","model","model","model"]);
   assert.deepEqual(diags,["normalized","normalized","invalid","normalized","normalized","strict"]);
   const parsedInputs=upstream.map(m=>{
     assert.deepEqual(m.map(x=>x.role),["system","user"]);

@@ -399,3 +399,9 @@ test("空白证据不能进入可见事实或核实清单", () => {
   assert.equal(report.visible.length + report.observations.length, 0);
   assert.doesNotMatch(report.summary, /0 项/u);
 });
+
+test("安卓照片请求区分连接异常、非 JSON 与超时，不推断照片已送达", () => {
+  assert.match(apiFailureMessage(502, {code:"ANDROID_CONNECTION_FAILED"}), /检查网络/);
+  assert.match(apiFailureMessage(502, {code:"ANDROID_NON_JSON"}), /预期的数据/);
+  assert.doesNotMatch(apiFailureMessage(504), /已发送/);
+});

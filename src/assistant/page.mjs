@@ -1,5 +1,5 @@
 import { createReportSessions, buildReportContext } from "./report-context.ts";
-import { citationTitle, errorNotice, sendsOnEnter, statusText, consentText, replyScroll, localGuidance } from "./interaction.ts";
+import { citationTitle, errorNotice, sendsOnEnter, statusText, consentText, replyScroll, localGuidance, localGreeting } from "./interaction.ts";
 import "./page.css";
 
 const general = ["看房时要注意些什么？","照片能看出甲醛吗？","怎么核实装修时间？","如何检查渗水？"];
@@ -126,8 +126,7 @@ export function assistantUI({ icon, escapeHtml: e, preset, toast, refresh, activ
       let reply;
       if (status === "pending") reply = '<div class="xc-wait" role="status"><span class="spinner"></span>正在等待回答…</div>';
       else if (status === "failed") reply = `<div class="xc-error" role="alert">${last?errorNotice(v.error,v.reason):"上次请求未成功。"}
-        ${last?'<button data-x="retry">重新尝试</button>':""}</div>
-        <div class="message bot"><span class="message-label">本地预设回答 · 未使用报告</span>${e(preset(question))}</div>`;
+        ${last?'<button data-x="retry">重新尝试</button>':""}</div>`;
       else if (status === "cancelled") reply = '<p class="xc-muted">已停止回答</p>';
       else reply = `<div class="message bot"><span class="message-label">${status==="model"?"小查 · AI 回答":v.binding.kind==="sample"?"样板间演示 · 本地预设回答":"本地预设回答"}</span>${e(answer)}${references(turn,i)}</div>`;
       return `<div class="message user">${e(question)}</div>${reply}`;
@@ -167,7 +166,7 @@ export function assistantUI({ icon, escapeHtml: e, preset, toast, refresh, activ
     el("chat-input").value = q;
     resize();
     try {
-      const guidance = localGuidance(!!context?.insufficient,q,preset);
+      const guidance = (!card && !retry && localGreeting(q)) || localGuidance(!!context?.insufficient,q,preset);
       if (guidance || view().binding.kind === "sample") {
         sessions.preset(q,guidance ?? preset(q));
         draft = "";
@@ -205,7 +204,7 @@ export function assistantUI({ icon, escapeHtml: e, preset, toast, refresh, activ
     if (ticket !== generation || result==="stale" || !active()) return;
     if (context && !(await checkedReport())) return;
     if (ticket !== generation || !active()) return;
-    if (result==="model") draft = "";
+    if (result==="model" && draft===approved.body.question) draft = "";
     const scroller = el("xc-scroll");
     const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 2;
     const restoreInput = document.activeElement === stop || document.activeElement === el("chat-input");
