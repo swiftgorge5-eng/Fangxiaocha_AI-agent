@@ -175,8 +175,11 @@ public final class MainActivity extends Activity {
             try (OutputStream out=c.getOutputStream()){ out.write(data); }
             int status=c.getResponseCode();
             String type=c.getContentType();
-            if (status<200 || status>=600 || type==null || !type.startsWith("application/json")) {
-                reply(id,status==413||status==429?status:502,"{}"); return;
+            if (type == null || !"application/json".equalsIgnoreCase(type.split(";", 2)[0].trim())) {
+                // Keep meaningful HTTP failures even when a gateway sent an HTML error page.
+                if (status >= 400 && status < 600 && status != 502) reply(id,status,"{}");
+                else reply(id,502,"{\"code\":\"ANDROID_NON_JSON\"}");
+                return;
             }
             try (InputStream in=status>=400?c.getErrorStream():c.getInputStream();
                     ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
@@ -189,7 +192,7 @@ public final class MainActivity extends Activity {
                 reply(id,status,bytes.toString("UTF-8"));
             }
         } catch(java.net.SocketTimeoutException e) { reply(id,504,"{}"); }
-        catch(Exception e) { reply(id,502,"{}"); }
+        catch(Exception e) { reply(id,502,"{\"code\":\"ANDROID_CONNECTION_FAILED\"}"); }
         finally { active.remove(id); if(c!=null)c.disconnect(); }
     }
     private void reply(int id,int status,String text) {

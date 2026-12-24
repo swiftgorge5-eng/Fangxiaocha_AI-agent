@@ -1,7 +1,7 @@
 import { safe, type Payload } from "./context.ts";
 
 export type Failure = "cancelled" | "timeout" | "network" | "invalid-response" | "mismatch"
-  | "invalid-request" | "unavailable" | "rate-limited" | "upstream" | "forbidden";
+  | "completion" | "connection" | "gateway" | "invalid-request" | "unavailable" | "rate-limited" | "upstream" | "forbidden";
 export type Result = { ok: true; answer: string; citations: string[] } |
   { ok: false; error: Failure; reason?: "not-configured" | "static" };
 export type Client = (body: Payload, signal: AbortSignal) => Promise<Result>;
@@ -17,6 +17,15 @@ async function decode(response: Response, body: Payload): Promise<Result> {
   if (response.status === 503) return { ok: false, error: "unavailable", reason: "not-configured" };
   if (response.status === 404 || (response.ok && response.headers.get("content-type")?.includes("text/html"))) {
     return { ok: false, error: "unavailable", reason: "static" };
+  }
+  if (response.status === 502) {
+    // Only map known codes. Never display provider messages or native exceptions.
+    const detail = await response.json().catch(() => null);
+    switch (detail?.code) {
+      case "INVALID_COMPLETION": return fail("completion");
+      case "ANDROID_CONNECTION_FAILED": return fail("connection");
+      case "ANDROID_NON_JSON": return fail("gateway");
+    }
   }
   if (!response.ok) return fail(errors[response.status] ?? "upstream");
   if (!/^application\/json(?:;|$)/i.test(response.headers.get("content-type") ?? "")) return fail("unavailable");

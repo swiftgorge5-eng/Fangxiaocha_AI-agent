@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendsOnEnter, anchor, citationTitle, statusText, errorNotice } from "./interaction.ts";
+import { sendsOnEnter, anchor, citationTitle, statusText, errorNotice, localGreeting } from "./interaction.ts";
 import { createClient } from "./client.ts";
 import { createReportSessions } from "./report-context.ts";
 
@@ -32,7 +32,7 @@ test("partial and unknown preserve limitations", () => {
 });
 for (const [status,mime,notice] of [[503,"application/json",/尚未配置/],[404,"text/html",/没有助手接口/],
   [200,"text/html",/没有助手接口/],[429,"application/json",/过于频繁/],[504,"application/json",/超时/],
-  [502,"application/json",/未通过校验/],[200,"application/json",/格式异常/]]) {
+  [502,"application/json",/在线问答服务/],[200,"application/json",/格式异常/]]) {
   test("controlled error "+status+" "+mime,async()=>{
     let count=0;
     const chat=createReportSessions(createClient(async()=>{
@@ -62,4 +62,34 @@ test("failure then manual retry emits one display turn and no preset history",as
   assert.equal(chat.view().reason,undefined);
   assert.equal(chat.view().turns.length,1);
   assert.equal(count,2);
+});
+
+test("standalone greeting stays local, never swallows a rental question", async () => {
+  for (const text of ["你好", "您好！", " hi ", "你好呀～"]) assert.match(localGreeting(text), /小查/);
+  for (const text of ["你好，怎么查渗水？", "你好！看房", "hi there", "这套呢？"]) {
+    assert.equal(localGreeting(text), undefined);
+  }
+  let calls = 0;
+  const chat = createReportSessions(createClient(async (_url, init) => {
+    calls++;
+    const {requestId,scope,epoch,history} = JSON.parse(init.body);
+    assert.deepEqual(history, []);
+    return Response.json({requestId,scope,epoch,mode:"model",answer:"请查看窗框。",citations:[]});
+  }));
+  chat.preset("你好",localGreeting("你好"));
+  assert.equal(calls,0);
+  assert.equal(await chat.submit(chat.prepare("你好，怎么查渗水？")),"model");
+  assert.equal(calls,1);
+});
+
+for (const [code, expected] of [
+  ["INVALID_COMPLETION", /未通过校验/], ["UPSTREAM_FAILED", /在线问答服务/],
+  ["ANDROID_CONNECTION_FAILED", /检查网络/], ["ANDROID_NON_JSON", /预期的数据/],
+]) test("distinguish 502 errors without echoing server content: "+code, async () => {
+  const chat = createReportSessions(createClient(async () =>
+    Response.json({code,message:"internal error"},{status:502})));
+  await chat.submit(chat.prepare("怎么检查窗框？"));
+  assert.match(errorNotice(chat.view().error),expected);
+  assert.doesNotMatch(JSON.stringify(chat.view()), /internal error/);
+  assert.deepEqual(chat.prepareRetry().body.history,[]);
 });

@@ -14,7 +14,10 @@ const notices: Record<Failure | "static" | "not-configured", string> = {
   forbidden: "当前页面无法使用 AI 服务。",
   mismatch: "回答与本次请求不匹配，已丢弃。",
   "invalid-response": "回答格式异常，未能显示。",
-  upstream: "这次没能收到有效回答，可能是服务异常或回答未通过校验。你可以重新尝试。",
+  completion: "AI 回答未通过校验，已丢弃。请重新尝试。",
+  connection: "手机未能连接房小查服务，请检查网络后重试。",
+  gateway: "房小查服务没有返回预期的数据，请稍后再试。",
+  upstream: "在线问答服务暂时无法返回回答，请稍后重试。",
 };
 export function errorNotice(error?: Failure, reason?: "not-configured" | "static") {
   return notices[reason ?? error ?? "upstream"];
@@ -58,6 +61,13 @@ export function limitationRows(report: { observations?: Item[]; limitations?: It
 
 export function uniqueTarget<T>(matches: ArrayLike<T>) {
   return matches.length === 1 ? matches[0] : null;
+}
+
+// Only a standalone greeting is local. Questions and follow-ups still use the model.
+export function localGreeting(question: string) {
+  if (/^(?:你好呀?|您好|嗨|哈喽|hello|hi)[！!。？?～~\s]*$/iu.test(question.trim())) {
+    return "你好，我是小查。你可以问我看房时要检查什么，也可以打开一份看房报告，和我一起核对照片里的细节。";
+  }
 }
 
 export function localGuidance(insufficient: boolean, question: string, preset: (q: string) => string) {
