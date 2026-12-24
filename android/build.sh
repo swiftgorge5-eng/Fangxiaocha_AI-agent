@@ -25,7 +25,7 @@ html.write_text(s)
 mapjs=root/'map.js'
 mapjs.write_text(mapjs.read_text().replace('浏览器拒绝了定位权限。请在地址栏的锁形图标里允许定位','未开启定位权限。请在系统设置中允许房小查获取位置'))
 for js in (root/'assets').glob('*.js'):
-    s=js.read_text().replace('DeepSeek（deepseek-flash，由开发者本机配置）','房小查服务并转交 DeepSeek').replace('发送给 DeepSeek。','通过房小查服务发送给 DeepSeek。').replace('请求过于频繁，请稍后再试。','今天的 20 次 AI 额度已用完，北京时间零点重置。').replace('开发者尚未配置模型服务，请联系开发者完成本机配置后重试。','照片分析服务暂不可用，请稍后重试。').replace('本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。','照片分析暂不可用，请检查网络。').replace('已导出 JSON 报告，可用于留存','请选择报告保存位置')
+    s=js.read_text().replace('DeepSeek（deepseek-flash，由开发者本机配置）','房小查服务并转交 DeepSeek').replace('发送给 DeepSeek。','通过房小查服务发送给 DeepSeek。').replace('请求过于频繁，请稍后再试。','请求受限，请稍后再试。若已用完每天共享的 20 次 AI 额度，请在北京时间零点后重试。').replace('开发者尚未配置模型服务，请联系开发者完成本机配置后重试。','照片分析服务暂不可用，请稍后重试。').replace('本地照片分析接口不可用，请确认开发者已启动 npm run dev 后重试。','照片分析暂不可用，请检查网络。').replace('已导出 JSON 报告，可用于留存','请选择报告保存位置')
     js.write_text(s.replace('均保存在本机浏览器','均保存在本机应用').replace('可在浏览器设置中开启','可在系统设置中为房小查开启定位权限'))
 PY
 "$bt/aapt2" compile --dir android/res -o "$out/res.zip"

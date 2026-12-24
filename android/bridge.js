@@ -10,13 +10,13 @@ window.fetch=async (input,options)=>{
   const request=new Request(input,options);
   if (request.method!=='POST') return Response.json({}, {status:405});
   const signal=request.signal, body=await request.text();
-  signal.throwIfAborted();
+  if (signal.aborted) throw new DOMException('已取消','AbortError');
   return new Promise((resolve,reject)=>{
     const id=++counter;
     const cleanup=()=>{ pending.delete(id); signal.removeEventListener('abort',abort); };
     const abort=()=>{
       cleanup();
-      prompt('fxc:abort:'+id,'');
+      try { prompt('fxc:abort:'+id,''); } catch { /* Cancellation still settles locally. */ }
       reject(new DOMException('已取消','AbortError'));
     };
     signal.addEventListener('abort',abort,{once:true});
@@ -25,7 +25,15 @@ window.fetch=async (input,options)=>{
       if (status===204 || status===205 || status===304) status=502;
       resolve(new Response(text,{status,headers:{'Content-Type':'application/json'}}));
     });
-    if (prompt('fxc:post:'+url.pathname.slice(5)+':'+id,body)!=='ok') {
+    let accepted;
+    try {
+      accepted = prompt('fxc:post:'+url.pathname.slice(5)+':'+id,body);
+    } catch (error) {
+      cleanup();
+      reject(error);
+      return;
+    }
+    if (accepted!=='ok') {
       cleanup();
       reject(new Error('请求未发出'));
     }

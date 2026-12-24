@@ -105,9 +105,11 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
 const UNRELATED_FALLBACK_MESSAGE = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
 
 const API_ERROR_MESSAGES: Record<string, string> = {
+  ANDROID_CONNECTION_FAILED: "手机未能连接房小查服务，请检查网络后重试。",
+  ANDROID_NON_JSON: "照片分析服务未返回预期的数据，请稍后重试。",
   SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
   UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
-  UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
+  UPSTREAM_TIMEOUT: "照片分析请求超时，请检查网络后重试。",
   INVALID_REQUEST: "照片读取失败，请重新选择后再试。",
   PAYLOAD_TOO_LARGE: "照片请求超过大小限制，请减少照片后重试。",
   UNRELATED_PHOTOS: UNRELATED_FALLBACK_MESSAGE,
@@ -137,7 +139,7 @@ const STATUS_FALLBACK_MESSAGES: Record<number, string> = {
   429: "请求过于频繁，请稍后再试。",
   502: "模型服务暂时无法完成分析，请稍后重试。",
   503: "模型服务暂时不可用，请稍后重试。",
-  504: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",
+  504: "照片分析请求超时，请检查网络后重试。",
 };
 
 /** 与 src/photo/validate.ts、core/errors.ts 同源的安全边界：上游文本先过这里才能展示。 */

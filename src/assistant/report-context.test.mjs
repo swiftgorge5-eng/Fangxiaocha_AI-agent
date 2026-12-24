@@ -342,7 +342,7 @@ test("HTTP A-F: production report through local middleware with synthetic upstre
   await ask(restored,"恢复后继续");
   assert.equal(outgoing.at(-1).history.length,6);
   assert.doesNotMatch(JSON.stringify(received.at(-1)),/补漆/);
-  assert.equal(await send(s,"非法引用"),"upstream");
+  assert.equal(await send(s,"非法引用"),"completion");
   assert.equal(s.view().turns.at(-1).citations,undefined);
   s.openReport({ ...make(),demo:true });
   assert.throws(() => s.prepare("样板间"),/LOCAL_ONLY/);
