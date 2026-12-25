@@ -1,0 +1,54 @@
+name: Publish verified Fangxiaocha 1.1.4
+on:
+  push:
+    branches: [ci/android-publish-114]
+    paths: ['.github/workflows/publish-android-114.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'swiftgorge5-eng/Fangxiaocha_AI-agent' && github.actor == 'swiftgorge5-eng'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify accepted source and signed APK, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "49333cbe40bcb9b9b27e819f25d2e0850ef1f957"
+          existing="$(gh api --paginate repos/$GH_REPO/releases --jq '.[] | select(.tag_name == "v1.1.4") | .tag_name')"
+          test -z "$existing" || { echo 'Existing release/draft found; not overwriting it.'; exit 1; }
+          tag="$(gh api --paginate repos/$GH_REPO/git/matching-refs/tags/v1.1.4 --jq '.[] | select(.ref == "refs/tags/v1.1.4") | .ref')"
+          test -z "$tag" || { echo 'Existing tag found; not overwriting it.'; exit 1; }
+          apk=Fangxiaocha-1.1.4.apk
+          gh api repos/$GH_REPO/git/blobs/bf40eaf5bdccedcff220d896b0aa44d1a380150a --jq .content | base64 -d > "$apk"
+          echo "08ddc11c80dddd4aea6fd1039087074c81d54c2dee731bc9463fd500fd2b535d  $apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --print-certs "$apk" | tee signing.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 4e5b6c26fcb4ffe78c7aeb5999ef62f4f06d70d8dc9edf4ebd9a6fca18fb0b8d' signing.txt
+          "$bt/aapt2" dump badging "$apk" > info.txt
+          grep -F "package: name='com.swiftgorge.fangxiaocha' versionCode='10104' versionName='1.1.4'" info.txt
+          grep -F "minSdkVersion:'28'" info.txt
+          cat > notes.md <<'NOTES'
+          ## 安装与升级
+          下载 **Fangxiaocha-1.1.4.apk**，适用于 Android 9 及以上版本。沿用原签名，可覆盖安装，无需卸载。建议更新 Android System WebView。
+
+          ## 主要更新
+          - 保留团队界面与高德地图。本版问答及照片分析改由阿里云上海 HTTPS 后端直接调用 DeepSeek，不再依赖 ChatGPT Sites；无需填写模型密钥。
+          - 问答和照片分析合计每台设备上的 Android 用户每天 50 次，北京时间零点重置，不设全站或历史总次数上限。
+          - 修正额度提示与上游服务限流的区分。服务端已验证连续两轮真实问答；国内移动网络的安卓真机及照片分析仍待实测。
+          - 小区资料检索、样例和本机记录可离线使用。上传前请遮挡个人信息，AI 输出仅供参考。
+
+          [查看源码](https://github.com/swiftgorge5-eng/Fangxiaocha_AI-agent/tree/49333cbe40bcb9b9b27e819f25d2e0850ef1f957)
+          NOTES
+          gh release create v1.1.4 "$apk" "$apk.sha256" --target 49333cbe40bcb9b9b27e819f25d2e0850ef1f957 --latest --title '房小查 v1.1.4 · 安卓版｜国内阿里云后端' --notes-file notes.md
+          gh release view v1.1.4 --json url,isDraft,isPrerelease,assets,tagName --jq '{url,isDraft,isPrerelease,tagName,assets:[.assets[]|{name,size,digest,url}]}'
+          mkdir check
+          gh release download v1.1.4 -p "$apk" -p "$apk.sha256" -D check
+          cmp "$apk" "check/$apk"
+          (cd check && sha256sum -c "$apk.sha256")
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v1.1.4
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.1.4 --jq .object.sha)" = "49333cbe40bcb9b9b27e819f25d2e0850ef1f957"
