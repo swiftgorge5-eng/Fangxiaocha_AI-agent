@@ -9,6 +9,7 @@ const notices: Record<Failure | "static" | "not-configured", string> = {
   network: "网络连接失败，请检查网络后重试。",
   timeout: "等待回答超时，请稍后重试。",
   "rate-limited": "请求过于频繁，请稍后再试。",
+  "daily-limit": "今天的 AI 共享额度已用完，北京时间零点重置。",
   cancelled: "已停止回答。",
   "invalid-request": "问题或摘要不符合要求，请修改后再试。",
   forbidden: "当前页面无法使用 AI 服务。",

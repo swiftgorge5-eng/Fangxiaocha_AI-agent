@@ -63,3 +63,12 @@ test("failure then manual retry emits one display turn and no preset history",as
   assert.equal(chat.view().turns.length,1);
   assert.equal(count,2);
 });
+
+test("daily allowance and temporary upstream throttling are distinct", async () => {
+  for (const [code, expected] of [["DAILY_LIMIT", "daily-limit"], ["RATE_LIMITED", "rate-limited"]]) {
+    const chat = createReportSessions(createClient(async()=>Response.json({code},{status:429})));
+    await chat.submit(chat.prepare("你好"));
+    assert.equal(chat.view().error,expected);
+    assert.equal(errorNotice(chat.view().error).includes("额度已用完"),code==="DAILY_LIMIT");
+  }
+});

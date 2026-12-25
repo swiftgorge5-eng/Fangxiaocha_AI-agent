@@ -5,7 +5,8 @@ import android.content.*;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
-import android.text.InputType;
+import android.provider.Settings;
+import java.security.MessageDigest;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
@@ -21,13 +22,19 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String INDEX = ORIGIN + "/index.html";
     private WebView web;
-    private String key = "", export;
+    private static final String SERVICE="https://47.116.20.196/fangxiaocha/api/";
+    private final ConcurrentMap<Integer,HttpsURLConnection> active=new ConcurrentHashMap<>();
+    private String export;
     private ValueCallback<Uri[]> picker;
+    private Uri capture;
+    private final List<Uri> captures=new ArrayList<>();
+    private static final int CAMERA_GRANT=Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
     private void message(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        CaptureProvider.clean(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(246,244,238));
         root.setOnApplyWindowInsetsListener((v,i)->{
@@ -83,6 +90,19 @@ public final class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
                 picker=cb;
+                if (params.isCaptureEnabled()) {
+                    try {
+                        capture=CaptureProvider.create(MainActivity.this);
+                        Intent take=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT,capture).addFlags(CAMERA_GRANT);
+                        take.setClipData(ClipData.newRawUri("camera", capture));
+                        startActivityForResult(take,4);
+                        return true;
+                    } catch (IOException | ActivityNotFoundException | SecurityException e) {
+                        if (capture!=null) { CaptureProvider.file(MainActivity.this,capture).delete(); capture=null; }
+                        message("无法启动相机，请从相册选择照片");
+                    }
+                }
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i,1); }
@@ -91,22 +111,34 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean onJsPrompt(WebView v,String url,String msg,String value,JsPromptResult result) {
                 if (!INDEX.equals(url.split("#",2)[0]) || !msg.startsWith("fxc:")) return false;
+                if (msg.equals("fxc:map")) {
+                    if (value == null || value.length()>8192) { result.cancel(); return true; }
+                    startActivityForResult(new Intent(MainActivity.this, MapActivity.class).putExtra("input",value),3);
+                }
                 result.confirm("ok");
-                if (msg.equals("fxc:settings")) configure(null);
+                if (msg.equals("fxc:print")) {
+                    v.post(()->{
+                        if (isFinishing() || isDestroyed()) return;
+                        android.print.PrintManager pm=getSystemService(android.print.PrintManager.class);
+                        if (pm==null) { message("此设备不支持打印"); return; }
+                        pm.print("房小查看房报告",v.createPrintDocumentAdapter("房小查看房报告"),null);
+                    });
+                }
+
                 if (msg.equals("fxc:save") && value!=null && value.length()<32000000) {
                     export=value;
                     try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                       .setType("application/json").putExtra(Intent.EXTRA_TITLE,"房小查报告.json"),2); }
                     catch (ActivityNotFoundException e) { export=null; message("无法打开文件选择器"); }
                 }
-                if (msg.matches("fxc:post:[0-9]{1,8}")) {
-                    int id=Integer.parseInt(msg.substring(9));
-                    if (value==null || value.length()>16777216) reply(id,413,"{}");
-                    else if (key.isEmpty()) { reply(id,401,"{}"); configure("设置后请重新提交。"); }
-                    else {
-                        final String token=key;
-                        pool.execute(()->post(id,value,token));
-                    }
+                if (msg.matches("fxc:post:(assistant|photo-observations):[0-9]{1,8}")) {
+                    String[] parts=msg.split(":");
+                    int id=Integer.parseInt(parts[3]);
+                    if (value==null || value.length()>12582912) reply(id,413,"{}");
+                    else pool.execute(()->post(id,value,parts[2]));
+                } else if (msg.matches("fxc:abort:[0-9]{1,8}")) {
+                    HttpsURLConnection c=active.remove(Integer.parseInt(msg.substring(10)));
+                    if(c!=null) pool.execute(c::disconnect);
                 }
                 return true;
             }
@@ -115,46 +147,51 @@ public final class MainActivity extends Activity {
         web.loadUrl(INDEX);
     }
 
-    private void configure(String extra) {
-        EditText field=new EditText(this);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        field.setSingleLine(true);
-        field.setHint(key.isEmpty()?"DeepSeek API Key":"已设置，可输入新密钥");
-        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("连接 DeepSeek")
-            .setMessage("仅在本次运行期间保留密钥。在线分析会将所选照片或对话内容发送至 DeepSeek，可能产生费用。离线查询和样例无需密钥。"+(extra==null?"":extra))
-            .setView(field).setPositiveButton("使用",(d,w)->{
-                String k=field.getText().toString().trim();
-                if (k.matches("[!-~]{8,256}")) { key=k; message("已设置，本次运行有效"); }
-                else message("密钥格式无效");
-            }).setNegativeButton("取消",null).setNeutralButton("清除",(d,w)->{key="";message("已清除");}).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
+    // Scoped to the signing certificate, Android user and device. Never send the raw Android ID.
+    private String clientId() throws Exception {
+        String id=Settings.Secure.getString(getContentResolver(),Settings.Secure.ANDROID_ID);
+        if (id==null || id.isEmpty()) throw new IOException("Device ID unavailable");
+        long day=(System.currentTimeMillis()+28800000L)/86400000L;
+        byte[] digest=MessageDigest.getInstance("SHA-256").digest(
+            (getPackageName()+"|"+day+"|"+id).getBytes(StandardCharsets.UTF_8));
+        StringBuilder out=new StringBuilder(64);
+        for(byte n:digest) out.append(String.format(Locale.ROOT,"%02x",n&255));
+        return out.toString();
     }
-    private void post(int id,String body,String token) {
+    private void post(int id,String body,String route) {
         HttpsURLConnection c=null;
         try {
-            c=(HttpsURLConnection)new URL("https://api.deepseek.com/chat/completions").openConnection();
+            c=(HttpsURLConnection)new URL(SERVICE+route).openConnection();
+            active.put(id,c);
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000); c.setReadTimeout(115000);
+            c.setUseCaches(false);
+            c.setConnectTimeout(15000); c.setReadTimeout(route.equals("assistant")?24000:110000);
             c.setRequestMethod("POST"); c.setDoOutput(true);
-            c.setRequestProperty("Authorization","Bearer "+token);
+            c.setRequestProperty("X-FXC-Client",clientId());
+            // Protocol version is unchanged; app release version is independent.
+            c.setRequestProperty("X-FXC-App","android/1.1.2");
             c.setRequestProperty("Content-Type","application/json");
             byte[] data=body.getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(data.length);
             try (OutputStream out=c.getOutputStream()){ out.write(data); }
             int status=c.getResponseCode();
-            if (status!=200) { reply(id,status,"{}"); return; }
-            try (InputStream in=c.getInputStream(); ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+            String type=c.getContentType();
+            if (status<200 || status>=600 || type==null || !type.startsWith("application/json")) {
+                reply(id,status==413||status==429?status:502,"{}"); return;
+            }
+            try (InputStream in=status>=400?c.getErrorStream():c.getInputStream();
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+                if(in==null) { reply(id,status,"{}"); return; }
                 byte[] block=new byte[8192]; int n;
                 while ((n=in.read(block))!=-1) {
                     if (bytes.size()+n>1000000) throw new IOException();
                     bytes.write(block,0,n);
                 }
-                reply(id,200,bytes.toString("UTF-8").replace(token,"[redacted]"));
+                reply(id,status,bytes.toString("UTF-8"));
             }
-        } catch(Exception e) { reply(id,502,"{}"); }
-        finally { if(c!=null)c.disconnect(); }
+        } catch(java.net.SocketTimeoutException e) { reply(id,504,"{}"); }
+        catch(Exception e) { reply(id,502,"{}"); }
+        finally { active.remove(id); if(c!=null)c.disconnect(); }
     }
     private void reply(int id,int status,String text) {
         runOnUiThread(()->{
@@ -163,7 +200,20 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if (request==1 && picker!=null) {
+        if (request==4 && capture!=null) {
+            Uri current=capture;
+            capture=null;
+            revokeUriPermission(current,CAMERA_GRANT);
+            File f=CaptureProvider.file(this,current);
+            boolean ok=result==RESULT_OK && f.length()>0 && picker!=null;
+            if (ok) captures.add(current);
+            else { f.delete(); if (result==RESULT_OK) message("未获取到照片，请重拍或从相册选择"); }
+            if (picker!=null) { picker.onReceiveValue(ok?new Uri[]{current}:null); picker=null; }
+        } else if (request==3) {
+            String raw = result==RESULT_OK && data!=null ? data.getStringExtra("result") : null;
+            if (raw==null) raw="{\"cancel\":true}";
+            web.evaluateJavascript("window.fxcMapResult?.("+JSONObject.quote(raw)+")",null);
+        } else if (request==1 && picker!=null) {
             ArrayList<Uri> files=new ArrayList<>();
             if (result==RESULT_OK && data!=null) {
                 ClipData clip=data.getClipData();
@@ -171,7 +221,7 @@ public final class MainActivity extends Activity {
                     for(int j=0;j<clip.getItemCount() && j<6;j++) files.add(clip.getItemAt(j).getUri());
                 } else files.add(data.getData());
             }
-            files.removeIf(u->u==null || !"content".equals(u.getScheme()));
+            files.removeIf(u->u==null || !"content".equals(u.getScheme()) || CaptureProvider.AUTHORITY.equals(u.getAuthority()));
             picker.onReceiveValue(files.isEmpty()?null:files.toArray(new Uri[0])); picker=null;
         } else if(request==2 && export!=null) {
             String report=export; export=null;
@@ -191,8 +241,9 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() { navigateBack(); }
     @Override protected void onDestroy() {
-        key=""; export=null; pool.shutdownNow();
+        export=null; pool.shutdownNow();
         if(picker!=null)picker.onReceiveValue(null);
+        for (Uri u:captures) CaptureProvider.file(this,u).delete();
         web.destroy(); super.onDestroy();
     }
 }

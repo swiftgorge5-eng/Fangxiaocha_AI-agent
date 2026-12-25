@@ -1,71 +1,108 @@
-// Loaded only in the packaged app, before the UI modules.
-import { createMultiroomPhotoObserver, UnrelatedPhotosError } from '../src/photo/index.ts';
-import { createAssistantHandler } from '../server/assistant-handler.mjs';
-
-const localFetch = window.fetch.bind(window);
-const session = 'native-credential-placeholder';
-const pending = new Map();
-let counter = 0;
-window.fxcReply = (id, status, text) => pending.get(id)?.(status, text);
-function transport(url, {body, signal}) {
-  if (url !== 'https://api.deepseek.com/chat/completions') throw new Error('Unsupported endpoint');
-  return new Promise((resolve, reject) => {
-    const id = ++counter;
-    const cleanup = () => { pending.delete(id); signal.removeEventListener('abort', abort); };
-    const abort = () => { cleanup(); reject(new DOMException('Cancelled', 'AbortError')); };
-    if (signal.aborted) return abort();
-    signal.addEventListener('abort', abort, {once:true});
-    pending.set(id, (status, text) => {
+// Only the two existing first-party POST routes are relayed by Android.
+const localFetch=window.fetch.bind(window);
+const pending=new Map();
+let counter=0;
+window.fxcReply=(id,status,text)=>pending.get(id)?.(status,text);
+window.fetch=async (input,options)=>{
+  const url=new URL(input instanceof Request ? input.url : input,location.href);
+  if (url.origin!==location.origin || !['/api/photo-observations','/api/assistant'].includes(url.pathname))
+    return localFetch(input,options);
+  const request=new Request(input,options);
+  if (request.method!=='POST') return Response.json({}, {status:405});
+  const signal=request.signal, body=await request.text();
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const id=++counter;
+    const cleanup=()=>{ pending.delete(id); signal.removeEventListener('abort',abort); };
+    const abort=()=>{
       cleanup();
-      resolve(new Response(text, {status, headers:{'Content-Type':'application/json'}}));
+      prompt('fxc:abort:'+id,'');
+      reject(new DOMException('已取消','AbortError'));
+    };
+    signal.addEventListener('abort',abort,{once:true});
+    pending.set(id,(status,text)=>{
+      cleanup();
+      if (status===204 || status===205 || status===304) status=502;
+      resolve(new Response(text,{status,headers:{'Content-Type':'application/json'}}));
     });
-    if (prompt('fxc:post:' + id, body) !== 'ok') {
+    if (prompt('fxc:post:'+url.pathname.slice(5)+':'+id,body)!=='ok') {
       cleanup();
-      reject(new Error('Request declined'));
+      reject(new Error('请求未发出'));
     }
   });
-}
-const assistant = createAssistantHandler({apiKey:session, fetchImpl:transport});
-const photo = createMultiroomPhotoObserver({provider:'deepseek', fetchImpl:transport, timeoutMs:120000});
-window.fetch = async (input, options) => {
-  const url = new URL(input instanceof Request ? input.url : input, location.href);
-  if (url.origin !== location.origin || !['/api/photo-observations','/api/assistant'].includes(url.pathname))
-    return localFetch(input, options);
-  const request = new Request(input, options);
-  if (request.method !== 'POST') return Response.json({}, {status:405});
-  if (url.pathname === '/api/assistant') return assistant(request);
-  try {
-    const {photos} = await request.json();
-    if (!Array.isArray(photos) || !photos.length || photos.length > 6) return Response.json({}, {status:400});
-    return Response.json(await photo({photos, signal:request.signal, apiKey:session}));
-  } catch (e) {
-    request.signal.throwIfAborted();
-    if (e instanceof UnrelatedPhotosError)
-      return Response.json({code:'UNRELATED_PHOTOS',positions:e.positions},{status:422});
-    return Response.json({code:e.code==='KEY_REQUIRED'?'SERVER_NOT_CONFIGURED':'UPSTREAM_FAILED'}, {status:e.code==='KEY_REQUIRED'?503:502});
-  }
 };
-
-const help = document.querySelector('#help');
-const settings = document.createElement('button');
-settings.type='button';
-settings.className='btn secondary gap';
-settings.textContent='设置或清除 DeepSeek 密钥';
-settings.onclick=()=>prompt('fxc:settings','');
-help.insertBefore(settings, help.lastElementChild);
 const originalClick = HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click = function () {
   if (this.download.endsWith('.json') && this.href.startsWith('blob:')) {
     localFetch(this.href).then(r=>r.text()).then(text=>prompt('fxc:save',text));
   } else originalClick.call(this);
 };
+window.print = () => { prompt('fxc:print',''); };
 window.fxcBack = () => {
-  const dialog = document.querySelector('dialog[open]');
-  if (dialog) { (dialog.querySelector('[data-close]') || dialog.querySelector('button[aria-label^="关闭"]'))?.click(); if(dialog.open)dialog.close(); return true; }
+  const dialog = document.querySelector('#photo-tag-permission[open]') ||
+    document.activeElement?.closest('dialog[open]') || [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (dialog) {
+    const cancel = dialog.querySelector('[data-x="dismiss"],[data-close],button[aria-label^="关闭"]');
+    if (cancel) cancel.click();
+    else if (dialog.dispatchEvent(new Event('cancel', {cancelable:true}))) dialog.close();
+    return true;
+  }
   const back = document.querySelector('#header .page-back');
   if (back) { back.click(); return true; }
   if (!document.querySelector('#header .location-control')) {
     document.querySelector('#nav [data-tab="home"]')?.click(); return true;
   }
   return false;
+};
+
+// A single in-flight Android map activity. Only accept the fields used by the UI.
+let mapRequest;
+function requestMap(mode, options, signal) {
+  if (signal?.aborted) return Promise.reject(new DOMException('已取消','AbortError'));
+  if (mapRequest) return Promise.reject(new Error('地图已打开'));
+  return new Promise((resolve, reject) => {
+    mapRequest = {mode, resolve, reject, signal};
+    if (prompt('fxc:map', JSON.stringify({mode,options})) !== 'ok') {
+      mapRequest = null;
+      reject(new Error('无法打开地图'));
+    }
+  });
+}
+window.fxcMapResult = raw => {
+  const request = mapRequest;
+  mapRequest = null;
+  if (!request) return;
+  const {mode, resolve, reject, signal} = request;
+  try {
+    const result = JSON.parse(raw);
+    if (signal?.aborted || result.cancel) {
+      if (mode === 'locate') reject(new DOMException('已取消','AbortError'));
+      else resolve(null);
+      return;
+    }
+    if (result.denied) throw new DOMException('未允许定位','NotAllowedError');
+    if (result.error) throw new Error('高德地图暂不可用，请检查网络或手动填写小区名');
+    if (mode === 'search' || mode === 'viewer') return resolve(!result.missing);
+    const p = result.place;
+    if (!Number.isFinite(p.lng) || !Number.isFinite(p.lat) || Math.abs(p.lng)>180 || Math.abs(p.lat)>90)
+      throw new Error('无效的地图位置');
+    const str = v => typeof v === 'string' ? v.slice(0,256) : '';
+    const place = {name:str(p.name), address:str(p.address), district:str(p.district), city:str(p.city), lng:p.lng, lat:p.lat};
+    if (mode === 'locate') {
+      place.quality=['good','fair','poor'].includes(p.quality)?p.quality:null;
+      place.accuracy=Number.isFinite(p.accuracy)?p.accuracy:null;
+      place.candidates=(Array.isArray(p.candidates)?p.candidates:[]).slice(0,5).map(c=>({
+        name:str(c.name), address:str(c.address), distance:Number.isFinite(c.distance)?c.distance:undefined
+      }));
+    }
+    resolve(place);
+  } catch (e) { reject(e); }
+};
+window.fxcMapPicker = {
+  open({initial,center,city,onPick}) {
+    requestMap('open',{initial,center,city}).then(p=>{ if(p) onPick(p); }).catch(e=>alert(e.message));
+  },
+  locate({signal}={}) { return requestMap('locate',{},signal); },
+  openViewer({label,address,lng,lat}) { return requestMap('viewer',{label,address,lng,lat}); },
+  openViewerByName(name,address,city) { return requestMap('search',{name,address,city}); }
 };

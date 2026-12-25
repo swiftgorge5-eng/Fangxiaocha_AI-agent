@@ -33,6 +33,7 @@ export function searchNearbyCommunities(
   radius = 1_500,
   limit = 5,
   existingSearcher?: AmapPlaceSearch | null,
+  timeoutMs = 6_000,
 ): Promise<NearbyCommunityHit[]> {
   const search = existingSearcher ?? new namespace.PlaceSearch({ type: "住宅区", pageSize: 20, extensions: "base" });
   return new Promise((resolve) => {
@@ -43,7 +44,7 @@ export function searchNearbyCommunities(
       window.clearTimeout(timer);
       resolve(items);
     };
-    const timer = window.setTimeout(() => finish([]), 6_000);
+    const timer = window.setTimeout(() => finish([]), timeoutMs);
     search.searchNearBy("住宅区", center, radius, (status, result) => {
       if (status !== "complete") {
         finish([]);

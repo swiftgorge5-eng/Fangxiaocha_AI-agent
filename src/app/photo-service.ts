@@ -105,6 +105,7 @@ function toPrepared(photo: ServicePhoto): { id: string; mimeType: string; data: 
 const UNRELATED_FALLBACK_MESSAGE = "照片分析未完成，部分照片可能不符合房源分析要求，请检查后重试。";
 
 const API_ERROR_MESSAGES: Record<string, string> = {
+  DAILY_LIMIT: "今天的 AI 共享额度已用完，北京时间零点重置。",
   SERVER_NOT_CONFIGURED: "开发者尚未配置模型服务，请联系开发者完成本机配置后重试。",
   UPSTREAM_FAILED: "模型服务暂时无法完成分析，请稍后重试。",
   UPSTREAM_TIMEOUT: "模型服务响应超时，照片已发送但没有拿到结果，请稍后重试。",

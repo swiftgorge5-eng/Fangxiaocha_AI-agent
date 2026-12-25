@@ -93,6 +93,7 @@ export interface LocatedPlace extends PickedLocation {
 
 export interface LocateOptions {
   signal?: AbortSignal;
+  requestTimeoutMs?: number;
 }
 
 export interface OpenLocationPickerOptions {
@@ -224,7 +225,7 @@ const MARKUP = `
   <div class="mp-candidates" id="mp-candidates"></div>
   <div class="mp-history" id="mp-history" role="status" aria-live="polite"></div>
   <button type="button" class="mp-use" data-mp="use" disabled>使用这个位置</button>
-  <p class="mp-note">定位结果只用于确认小区，不是风险证据。照片和位置都不会自动上传。</p>
+  <p class="mp-note">高德根据地图坐标查询小区，不会收到照片。位置仅用于确认小区。</p>
 </div>
 `;
 
@@ -412,7 +413,7 @@ function renderPlace(): void {
     const how = place.precision === "area" ? "命中小区的面" : place.precision === "nearby" ? "附近住宅点" : "只有门牌地址";
     const detail = namingSourceLabel.startsWith("本地资料库")
       ? `识别来源：${source}`
-      : (place.distance != null ? `识别来源：${source} · ${how}（距准星约 ${place.distance} 米）` : `识别来源：${source} · ${how}`);
+      : (place.distance != null ? `识别来源：${source} · ${how}（距准星约 ${Math.round(place.distance)} 米）` : `识别来源：${source} · ${how}`);
     metaEl.textContent = detail;
     setUseButton(true, "使用这个位置");
     if (pickedCenter) renderHistory(pickedCenter);
@@ -1294,7 +1295,7 @@ export async function locateCurrent(options: LocateOptions = {}): Promise<Locate
   mapMetrics.geocode += 1;
   const geocoder = new namespace.Geocoder({ extensions: "all", radius: 300, city: activeCity.name });
   const regeocode = await new Promise<RegeocodeResult | null>((resolve) => {
-    const timer = window.setTimeout(() => resolve(null), 5_000);
+    const timer = window.setTimeout(() => resolve(null), options.requestTimeoutMs ?? 5_000);
     geocoder.getAddress(center, (status, result) => {
       window.clearTimeout(timer);
       resolve(status === "complete" ? result.regeocode ?? null : null);
@@ -1325,7 +1326,8 @@ export async function locateCurrent(options: LocateOptions = {}): Promise<Locate
     candidates = regeoHits.slice(0, 5);
   } else {
     mapMetrics.poi += 1;
-    candidates = await searchNearbyCommunities(namespace, center, 2_000, 5);
+    candidates = await searchNearbyCommunities(namespace, center, 2_000, 5, null, options.requestTimeoutMs);
+    if (!candidates.length) candidates = regeoHits.slice(0, 5);
   }
   const pois: ResidentialPoi[] = candidates.map((item) => ({
     name: item.name,

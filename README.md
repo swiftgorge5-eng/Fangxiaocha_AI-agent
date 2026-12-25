@@ -1,5 +1,7 @@
 # 房小查（antochuanchuan）
 
+> **Android 1.1.4**：免填模型 Key，使用阿里云国内 HTTPS 服务直连 DeepSeek，问答和图片分析合计每台设备的 Android 用户每天 50 次、北京时间零点重置，无全站总次数限制。详见 [Android 使用与构建说明](android/README.md) 和 [后端部署说明](server/domestic/README.txt)。下文的本机网页开发方式仍然适用。
+
 **localhost 团队配置模型服务的租房看房辅助网页：照片分析 + 小区历史问题查询 + 地图定位选点。**
 
 开发者在本机配置一次 DeepSeek Key → 网页使用者上传房源照片（可选小区标签）并知情确认 → 同源 Vite 接口调用 DeepSeek 做 4 类可见事实观察 → 也可以查小区历史记录、用高德地图确认小区位置。

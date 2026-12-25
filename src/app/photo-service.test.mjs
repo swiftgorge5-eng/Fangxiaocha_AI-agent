@@ -399,3 +399,8 @@ test("空白证据不能进入可见事实或核实清单", () => {
   assert.equal(report.visible.length + report.observations.length, 0);
   assert.doesNotMatch(report.summary, /0 项/u);
 });
+
+test("actual daily exhaustion is not temporary provider throttling", () => {
+  assert.match(apiFailureMessage(429, {code:"DAILY_LIMIT"}), /额度已用完/);
+  assert.doesNotMatch(apiFailureMessage(429, {code:"RATE_LIMITED"}), /额度已用完/);
+});
